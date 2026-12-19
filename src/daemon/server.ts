@@ -78,6 +78,15 @@ export function createServer(store: Store, mgr: SessionManager, token: string, o
         mgr.handleHook(id, payload);
         return json(res, 200, {});
       }
+      if (url.pathname.startsWith('/status/') && req.method === 'POST') {
+        if (!authed) return json(res, 401, {});
+        const id = decodeURIComponent(url.pathname.slice(8));
+        const body = await readBody(req);
+        try {
+          mgr.handleStatusLine(id, JSON.parse(body));
+        } catch {}
+        return json(res, 200, {});
+      }
       if (url.pathname === '/health') {
         return json(res, 200, authed ? { app: 'toomanyterminals', ok: true, ...daemonInfo() } : { app: 'toomanyterminals' });
       }
@@ -232,7 +241,7 @@ export function createServer(store: Store, mgr: SessionManager, token: string, o
       },
     };
     mgr.clients.add(client);
-    client.send({ t: 'init', sessions: mgr.list(), layout: store.layout, settings: store.settings, daemon: daemonInfo(), notes: store.notes, groups: store.groups });
+    client.send({ t: 'init', sessions: mgr.list(), layout: store.layout, settings: store.settings, daemon: daemonInfo(), notes: store.notes, groups: store.groups, limits: store.limits });
     ws.on('message', async (raw) => {
       let m: ClientMsg;
       try {

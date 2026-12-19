@@ -9,7 +9,7 @@ import { SerializeAddon } from '@xterm/addon-serialize';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { HOOK_SETTINGS, SCREENS_DIR, log } from './paths';
 import type { Store } from './store';
-import type { CreateSessionOpts, PastSession, SessionInfo, SessionStatus, ServerMsg } from '../shared/types';
+import type { CreateSessionOpts, LimitWindow, PastSession, SessionInfo, SessionStatus, ServerMsg, UsageLimits } from '../shared/types';
 
 /**
  * The parts of a Claude Code screen that are Claude's own UI rather than conversation text:
@@ -115,6 +115,17 @@ class Session {
 
   get running() {
     return !!this.proc;
+  }
+}
+
+/** The status line command from the user's own Claude Code settings, which TooManyTerminals' relay runs too. */
+function userStatusLineCommand(): string | undefined {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.claude', 'settings.json'), 'utf8'));
+    const sl = raw?.statusLine;
+    return sl?.type === 'command' && typeof sl.command === 'string' && sl.command.trim() ? sl.command : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -343,6 +354,8 @@ export class SessionManager {
     const env: Record<string, string> = {};
     for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !STRIP_ENV.includes(k.toUpperCase())) env[k] = v;
     env.TMT_SESSION = s.info.id;
+    const userStatus = userStatusLineCommand();
+    if (userStatus) env.TMT_USER_STATUSLINE = userStatus;
     env.TMT_PORT = String(this.port);
     env.TMT_TOKEN = this.token;
     env.COLORTERM = 'truecolor';
@@ -656,6 +669,46 @@ export class SessionManager {
     }, 150);
     s.info.lastActiveAt = Date.now();
     if (s.info.status === 'done') this.setStatus(s, 'idle');
+  }
+
+  // ---------------- status line feed ----------------
+
+  /** Context use and plan quotas, from the JSON Claude Code gives its status line command. */
+  handleStatusLine(id: string, p: any) {
+    const s = this.sessions.get(id);
+    if (!s || !p || typeof p !== 'object') return;
+    const num = (v: any) => (typeof v === 'number' && isFinite(v) ? v : 0);
+    const cw = p.context_window;
+    if (cw && typeof cw === 'object' && num(cw.context_window_size) > 0) {
+      const cu = cw.current_usage && typeof cw.current_usage === 'object' ? cw.current_usage : {};
+      const next = {
+        tokens: num(cw.total_input_tokens),
+        size: num(cw.context_window_size),
+        pct: typeof cw.used_percentage === 'number' ? cw.used_percentage : null,
+        input: num(cu.input_tokens),
+        cacheRead: num(cu.cache_read_input_tokens),
+        cacheWrite: num(cu.cache_creation_input_tokens),
+        output: num(cw.total_output_tokens) || num(cu.output_tokens),
+        model: typeof p.model?.display_name === 'string' ? p.model.display_name : undefined,
+        at: Date.now(),
+      };
+      const prev = s.info.context;
+      if (!prev || prev.tokens !== next.tokens || prev.size !== next.size || prev.pct !== next.pct || prev.model !== next.model || prev.output !== next.output) {
+        s.info.context = next;
+        this.changed(s);
+      }
+    }
+    const rl = p.rate_limits;
+    if (rl && typeof rl === 'object') {
+      const win = (w: any): LimitWindow | undefined =>
+        w && typeof w.used_percentage === 'number' && typeof w.resets_at === 'number' ? { pct: w.used_percentage, resetsAt: w.resets_at * 1000 } : undefined;
+      const limits: UsageLimits = { fiveHour: win(rl.five_hour), sevenDay: win(rl.seven_day), at: Date.now() };
+      if (limits.fiveHour || limits.sevenDay) {
+        this.store.limits = limits;
+        this.store.save();
+        this.broadcast({ t: 'limits', limits });
+      }
+    }
   }
 
   // ---------------- hooks ----------------

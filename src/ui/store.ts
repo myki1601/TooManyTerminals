@@ -13,6 +13,7 @@ import type {
   SessionKind,
   SessionStatus,
   Settings,
+  UsageLimits,
   Workspace,
 } from '../shared/types';
 import { api } from './api';
@@ -84,6 +85,8 @@ export interface State {
   toasts: Toast[];
   notes: Note[];
   groups: SessionGroup[];
+  /** Claude plan quotas, from the latest status line update */
+  limits: UsageLimits | null;
 }
 
 /** Id used for the Default group, which holds every session not filed elsewhere. */
@@ -124,6 +127,7 @@ export const useStore = create<State>(() => ({
   toasts: [],
   notes: [],
   groups: [],
+  limits: null,
 }));
 
 const get = useStore.getState;

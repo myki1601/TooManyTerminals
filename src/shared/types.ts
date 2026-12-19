@@ -61,6 +61,38 @@ export interface SessionInfo {
   forkedFrom?: string;
   /** the sidebar group it's filed under; none means the Default group */
   groupId?: string;
+  /** context window use, from Claude Code's status line feed */
+  context?: ContextUsage;
+}
+
+/** How full a Claude session's context window is, as of its latest reply. */
+export interface ContextUsage {
+  /** tokens in context: input + cache reads + cache writes of the latest request */
+  tokens: number;
+  /** the model's full context window */
+  size: number;
+  /** Claude Code's own figure: how close it is to auto-compacting (or to the full window if that's off) */
+  pct: number | null;
+  /** breakdown of the latest request */
+  input: number;
+  cacheRead: number;
+  cacheWrite: number;
+  output: number;
+  model?: string;
+  at: number;
+}
+
+/** One Claude plan usage window. resetsAt is epoch ms. */
+export interface LimitWindow {
+  pct: number;
+  resetsAt: number;
+}
+
+/** Claude plan quotas, as of the latest status line update from any session. */
+export interface UsageLimits {
+  fiveHour?: LimitWindow;
+  sevenDay?: LimitWindow;
+  at: number;
 }
 
 /** A user-made sidebar group for organizing sessions. Purely a label: it changes nothing about how they run. */
@@ -189,7 +221,8 @@ export type ClientMsg =
   | { t: 'req'; rid: number; op: string; args?: any };
 
 export type ServerMsg =
-  | { t: 'init'; sessions: SessionInfo[]; layout: LayoutState; settings: Settings; daemon: DaemonInfo; notes: Note[]; groups: SessionGroup[] }
+  | { t: 'init'; sessions: SessionInfo[]; layout: LayoutState; settings: Settings; daemon: DaemonInfo; notes: Note[]; groups: SessionGroup[]; limits: UsageLimits | null }
+  | { t: 'limits'; limits: UsageLimits | null }
   | { t: 'notes'; notes: Note[] }
   | { t: 'groups'; groups: SessionGroup[] }
   | { t: 'session'; s: SessionInfo }

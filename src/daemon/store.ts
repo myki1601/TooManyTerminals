@@ -4,7 +4,7 @@ import path from 'node:path';
 import { STATE_FILE, log, writeFileAtomic } from './paths';
 import { defaultLayout, isValidLayout } from '../shared/layout';
 import { defaultSettings } from '../shared/defaults';
-import type { LayoutState, Note, SessionGroup, SessionInfo, Settings } from '../shared/types';
+import type { LayoutState, Note, SessionGroup, SessionInfo, Settings, UsageLimits } from '../shared/types';
 
 interface Persisted {
   version: 1;
@@ -13,6 +13,7 @@ interface Persisted {
   settings: Settings;
   notes: Note[];
   groups: SessionGroup[];
+  limits?: UsageLimits | null;
 }
 
 export class Store {
@@ -21,6 +22,7 @@ export class Store {
   loadedSessions: SessionInfo[];
   notes: Note[];
   groups: SessionGroup[];
+  limits: UsageLimits | null;
   getSessions: () => SessionInfo[] = () => [];
   private timer: NodeJS.Timeout | null = null;
 
@@ -46,6 +48,7 @@ export class Store {
     }
     this.notes = Array.isArray(raw?.notes) ? raw.notes : [];
     this.groups = Array.isArray(raw?.groups) ? raw.groups : [];
+    this.limits = raw?.limits && typeof raw.limits === 'object' ? raw.limits : null;
     this.layout = isValidLayout(raw?.layout) ? raw.layout : defaultLayout();
     this.loadedSessions = Array.isArray(raw?.sessions) ? raw.sessions : [];
   }
@@ -63,7 +66,7 @@ export class Store {
       clearTimeout(this.timer);
       this.timer = null;
     }
-    const data: Persisted = { version: 1, sessions: this.getSessions(), layout: this.layout, settings: this.settings, notes: this.notes, groups: this.groups };
+    const data: Persisted = { version: 1, sessions: this.getSessions(), layout: this.layout, settings: this.settings, notes: this.notes, groups: this.groups, limits: this.limits };
     try {
       writeFileAtomic(STATE_FILE, JSON.stringify(data, null, 1));
     } catch (e) {

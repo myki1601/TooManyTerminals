@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useStore, focusedSessionId, setPrefs, showSession, attentionList, isNotepadOpen, type Prefs } from './store';
 import { handleGlobalKey, runCommand } from './commands';
+import { StatusBar } from './components/Usage';
 import { api } from './api';
 import { bridge } from './bridge';
 import { Sidebar } from './components/Sidebar';
@@ -143,6 +144,7 @@ export function App() {
             </>
           )}
         </div>
+        <StatusBar />
       </main>
       {prefs.sidebarVisible && (
         <>
