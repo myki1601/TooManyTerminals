@@ -522,12 +522,13 @@ export class SessionManager {
     this.changed(s);
   }
 
-  update(id: string, patch: Partial<Pick<SessionInfo, 'name' | 'color' | 'pinned'>>) {
+  update(id: string, patch: Partial<Pick<SessionInfo, 'name' | 'color' | 'pinned' | 'groupId'>>) {
     const s = this.sessions.get(id);
     if (!s) throw new Error('No such session');
     if (typeof patch.name === 'string' && patch.name.trim()) s.info.name = patch.name.trim().slice(0, 80);
     if ('color' in patch) s.info.color = patch.color || undefined;
     if ('pinned' in patch) s.info.pinned = !!patch.pinned;
+    if ('groupId' in patch) s.info.groupId = typeof patch.groupId === 'string' && patch.groupId ? patch.groupId : undefined;
     this.changed(s);
   }
 

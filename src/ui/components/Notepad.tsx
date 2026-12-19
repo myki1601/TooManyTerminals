@@ -1,25 +1,11 @@
 // Notepad: each Claude session's own backlog of ideas, each sendable to it with one click.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Note, SessionInfo } from '../../shared/types';
-import { useStore, addNote, editNote, deleteNote, clearSentNotes, sendNote, refineNote, focusedSessionId, notesFor, setPrefs } from '../store';
+import { useStore, addNote, editNote, deleteNote, clearSentNotes, sendNote, refineNote, notesFor, notepadSession, toggleNotepad } from '../store';
 import { rel, useNow } from './Common';
 import { IconClose, IconSend, IconTrash, IconPlus, IconSparkle } from './icons';
 
 const isLive = (s: SessionInfo) => s.status !== 'dead' && s.status !== 'exited';
-
-/**
- * The Claude session whose notepad is shown: the focused one. Focusing a shell or an
- * empty pane keeps the last Claude session's notepad instead of blanking it.
- */
-let lastClaudeId: string | null = null;
-function useNotepadSession(): SessionInfo | null {
-  const focusedId = useStore((s) => focusedSessionId(s));
-  const sessions = useStore((s) => s.sessions);
-  const f = focusedId ? sessions[focusedId] : undefined;
-  if (f?.kind === 'claude') lastClaudeId = f.id;
-  const s = lastClaudeId ? sessions[lastClaudeId] : undefined;
-  return s?.kind === 'claude' ? s : null;
-}
 
 function AutoText({ value, onChange, onKeyDown, placeholder, autoFocus, readOnly, className }: {
   value: string;
@@ -55,7 +41,7 @@ function AutoText({ value, onChange, onKeyDown, placeholder, autoFocus, readOnly
 
 export function Notepad() {
   const notes = useStore((s) => s.notes);
-  const session = useNotepadSession();
+  const session = useStore((s) => notepadSession(s));
   const now = useNow(30000);
   const [fresh, setFresh] = useState<string | null>(null);
   const { own, unassigned } = notesFor(notes, session?.id);
@@ -82,7 +68,7 @@ export function Notepad() {
             Clear sent
           </button>
         )}
-        <button className="btn ghost icon-only tiny" title="Hide notepad (Ctrl+Shift+J)" onClick={() => setPrefs({ notesOpen: false })}>
+        <button className="btn ghost icon-only tiny" title="Close this session's notepad (Ctrl+Shift+J)" onClick={() => toggleNotepad(false)}>
           <IconClose size={12} />
         </button>
       </div>

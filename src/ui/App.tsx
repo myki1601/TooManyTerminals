@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useStore, focusedSessionId, setPrefs, showSession, attentionList, type Prefs } from './store';
+import { useStore, focusedSessionId, setPrefs, showSession, attentionList, isNotepadOpen, type Prefs } from './store';
 import { handleGlobalKey, runCommand } from './commands';
 import { api } from './api';
 import { bridge } from './bridge';
@@ -84,6 +84,7 @@ function faviconFor(color: string) {
 
 export function App() {
   const prefs = useStore((s) => s.prefs);
+  const notesOpen = useStore((s) => isNotepadOpen(s));
   const settings = useStore((s) => s.settings);
   useAttentionAck();
   useAttentionBadge();
@@ -127,7 +128,7 @@ export function App() {
         <TopBar />
         <div className="main-row">
           <WorkspaceView />
-          {prefs.notesOpen && (
+          {notesOpen && (
             <>
               <ColResizer
                 className="np-resizer"

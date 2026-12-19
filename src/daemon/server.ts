@@ -8,7 +8,7 @@ import { UI_DIR, DATA_DIR, VERSION, log } from './paths';
 import { SessionManager, WINDOWS_BUILD, type Client } from './sessions';
 import type { Store } from './store';
 import { isValidLayout, removeSessionFromLayout } from '../shared/layout';
-import type { ClientMsg, DaemonInfo, Note, ServerMsg, Settings } from '../shared/types';
+import type { ClientMsg, DaemonInfo, Note, ServerMsg, SessionGroup, Settings } from '../shared/types';
 import { scanPastSessions } from './history';
 import { refinePrompt } from './refine';
 
@@ -178,6 +178,19 @@ export function createServer(store: Store, mgr: SessionManager, token: string, o
         return mgr.fork(a.id);
       case 'send':
         return mgr.sendText(a.id, String(a.text ?? ''));
+      case 'setGroups': {
+        if (!Array.isArray(a.groups)) throw new Error('groups must be a list');
+        const seen = new Set<string>();
+        store.groups = (a.groups as SessionGroup[])
+          .filter((g) => g && typeof g.id === 'string' && typeof g.name === 'string' && !seen.has(g.id) && seen.add(g.id))
+          .slice(0, 200)
+          .map((g) => ({ id: g.id, name: g.name.trim().slice(0, 60) || 'Group' }));
+        // sessions in a group that no longer exists fall back to Default
+        for (const s of mgr.list()) if (s.groupId && !seen.has(s.groupId)) mgr.update(s.id, { groupId: undefined });
+        store.save();
+        mgr.broadcast({ t: 'groups', groups: store.groups }, client ?? undefined);
+        return;
+      }
       case 'refine':
         return { text: await refinePrompt(String(a.text ?? '').slice(0, 20000), store.settings.claudeCommand) };
       case 'setNotes': {
@@ -219,7 +232,7 @@ export function createServer(store: Store, mgr: SessionManager, token: string, o
       },
     };
     mgr.clients.add(client);
-    client.send({ t: 'init', sessions: mgr.list(), layout: store.layout, settings: store.settings, daemon: daemonInfo(), notes: store.notes });
+    client.send({ t: 'init', sessions: mgr.list(), layout: store.layout, settings: store.settings, daemon: daemonInfo(), notes: store.notes, groups: store.groups });
     ws.on('message', async (raw) => {
       let m: ClientMsg;
       try {

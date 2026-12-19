@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { SessionInfo } from '../../shared/types';
+import type { SessionGroup, SessionInfo } from '../../shared/types';
 import {
   useStore,
   focusedSessionId,
@@ -18,13 +18,21 @@ import {
   setPrefs,
   toast,
   STATUS_RANK,
+  DEFAULT_GROUP,
+  createGroup,
+  renameGroup,
+  deleteGroup,
+  moveGroup,
+  setSessionGroup,
+  toggleGroupCollapsed,
+  groupIdOf,
   type MenuItem,
   type StatusFilter,
   type GroupMode,
   type SortMode,
 } from '../store';
 import { StatusIcon, STATUS_LABEL, rel, subtitle, useNow, duration } from './Common';
-import { IconPlus, IconGear, IconBranch, IconPin, IconKeyboard, IconTerminal, IconImport } from './icons';
+import { IconPlus, IconGear, IconBranch, IconPin, IconKeyboard, IconTerminal, IconImport, IconFolder, IconChevron } from './icons';
 import { findLeafBySession } from '../../shared/layout';
 
 export function sessionMenuItems(s: SessionInfo): MenuItem[] {
@@ -39,6 +47,13 @@ export function sessionMenuItems(s: SessionInfo): MenuItem[] {
     { colors: { current: s.color, onPick: (c) => updateSession(s.id, { color: c }) } },
     { separator: true },
   ];
+  const groups = useStore.getState().groups;
+  const cur = groupIdOf(s, groups);
+  if (groups.length) {
+    for (const g of [{ id: DEFAULT_GROUP, name: 'Default' }, ...groups])
+      if (g.id !== cur) items.push({ label: `Move to “${g.name}”`, onClick: () => setSessionGroup(s.id, g.id) });
+  }
+  items.push({ label: 'Move to new group…', onClick: () => useStore.setState({ renamingGroup: createGroup('New group', s.id) }) }, { separator: true });
   if (running) {
     items.push({ label: s.kind === 'claude' ? 'Restart (resume conversation)' : 'Restart shell', onClick: () => restartSession(s.id) });
     items.push({ label: 'Stop process', onClick: () => killSession(s.id) });
@@ -97,10 +112,15 @@ export function Sidebar() {
     return c;
   }, [sessions]);
 
+  const groups = useStore((s) => s.groups);
   const focusedSid = focusedSessionId();
+  const filtering = !!filter.trim() || statusFilter !== 'all';
 
   let lastGroup = '';
   const groupOf = (s: SessionInfo) => (prefs.group === 'project' ? projectOf(s) : prefs.group === 'status' ? STATUS_LABEL[s.status] : '');
+  const card = (s: SessionInfo) => (
+    <SessionCard key={s.id} s={s} index={all.findIndex((x) => x.id === s.id)} now={now} focused={focusedSid === s.id} />
+  );
 
   const viewMenu = (e: React.MouseEvent) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -112,7 +132,7 @@ export function Sidebar() {
       sortItem('recent', 'recent activity'),
       sortItem('name', 'name'),
       { separator: true },
-      groupItem('none', 'none'),
+      groupItem('folders', 'my groups'),
       groupItem('project', 'by project folder'),
       groupItem('status', 'by status'),
     ]);
@@ -132,6 +152,13 @@ export function Sidebar() {
           title="Import past Claude sessions (Ctrl+Shift+H)"
         >
           <IconImport size={14} />
+        </button>
+        <button
+          className="btn ghost small icon-only"
+          onClick={() => useStore.setState({ renamingGroup: createGroup() })}
+          title="New group: file sessions into your own folders"
+        >
+          <IconFolder size={14} />
         </button>
         <button className="btn ghost small icon-only" onClick={openNew} title="New session (Ctrl+Shift+T)">
           <IconPlus size={15} />
@@ -158,7 +185,7 @@ export function Sidebar() {
         </button>
       </div>
       <div className="sb-list">
-        {list.length === 0 && (
+        {list.length === 0 && !(prefs.group === 'folders' && groups.length && !filtering) && (
           <div className="sb-empty">
             {Object.keys(sessions).length === 0 ? (
               <>
@@ -175,18 +202,27 @@ export function Sidebar() {
             )}
           </div>
         )}
-        {list.map((s) => {
-          const g = groupOf(s);
-          const header = g && g !== lastGroup ? <div className="sb-group">{g}</div> : null;
-          lastGroup = g;
-          const idx = all.findIndex((x) => x.id === s.id);
-          return (
-            <div key={s.id}>
-              {header}
-              <SessionCard s={s} index={idx} now={now} focused={focusedSid === s.id} />
-            </div>
-          );
-        })}
+        {prefs.group === 'folders' && groups.length > 0
+          ? [{ id: DEFAULT_GROUP, name: 'Default' } as SessionGroup, ...groups].map((g, i) => {
+              const members = list.filter((s) => groupIdOf(s, groups) === g.id);
+              if (filtering && !members.length) return null;
+              return (
+                <GroupSection key={g.id} g={g} index={i - 1} count={groups.length} members={members} open={filtering || !prefs.collapsed.includes(g.id)}>
+                  {members.map(card)}
+                </GroupSection>
+              );
+            })
+          : list.map((s) => {
+              const g = groupOf(s);
+              const header = g && g !== lastGroup ? <div className="sb-group">{g}</div> : null;
+              lastGroup = g;
+              return (
+                <div key={s.id}>
+                  {header}
+                  {card(s)}
+                </div>
+              );
+            })}
       </div>
       <div className="sb-footer">
         <span className={`dot ${connected ? 'ok' : 'bad'}`} />
@@ -203,6 +239,105 @@ export function Sidebar() {
         </button>
       </div>
     </aside>
+  );
+}
+
+/** A collapsible group in the sidebar; sessions can be dragged onto it. index is -1 for Default. */
+function GroupSection({ g, index, count, members, open, children }: {
+  g: SessionGroup;
+  index: number;
+  count: number;
+  members: SessionInfo[];
+  open: boolean;
+  children: React.ReactNode;
+}) {
+  const isDefault = g.id === DEFAULT_GROUP;
+  const renaming = useStore((st) => st.renamingGroup === g.id);
+  const [draft, setDraft] = useState(g.name);
+  const [over, setOver] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (renaming) {
+      setDraft(g.name);
+      setTimeout(() => inputRef.current?.select(), 0);
+    }
+  }, [renaming]);
+  const commit = () => {
+    renameGroup(g.id, draft);
+    useStore.setState({ renamingGroup: null });
+  };
+  const needs = members.filter((s) => s.status === 'needs-input').length;
+  const working = members.filter((s) => s.status === 'working').length;
+  const isSessionDrag = (e: React.DragEvent) => e.dataTransfer.types.includes('application/x-tmt-session');
+
+  const menu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const items: MenuItem[] = [{ label: open ? 'Collapse' : 'Expand', onClick: () => toggleGroupCollapsed(g.id) }];
+    if (!isDefault)
+      items.push(
+        { label: 'Rename', onClick: () => useStore.setState({ renamingGroup: g.id }) },
+        { label: 'Move up', disabled: index <= 0, onClick: () => moveGroup(g.id, -1) },
+        { label: 'Move down', disabled: index >= count - 1, onClick: () => moveGroup(g.id, 1) }
+      );
+    items.push({ label: 'New group', onClick: () => useStore.setState({ renamingGroup: createGroup() }) });
+    if (!isDefault)
+      items.push({ separator: true }, { label: 'Delete group', hint: 'sessions go to Default', danger: true, onClick: () => deleteGroup(g.id) });
+    openMenu(e.clientX, e.clientY, items);
+  };
+
+  return (
+    <div
+      className={`sbg ${over ? 'drop-over' : ''}`}
+      onDragOver={(e) => {
+        if (!isSessionDrag(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        if (!over) setOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false);
+      }}
+      onDrop={(e) => {
+        setOver(false);
+        const id = e.dataTransfer.getData('application/x-tmt-session');
+        if (!id) return;
+        e.preventDefault();
+        setSessionGroup(id, g.id);
+        useStore.setState({ dragging: null });
+      }}
+    >
+      <div
+        className="sbg-head"
+        onClick={() => !renaming && toggleGroupCollapsed(g.id)}
+        onDoubleClick={() => !isDefault && useStore.setState({ renamingGroup: g.id })}
+        onContextMenu={menu}
+        title={isDefault ? 'New sessions land here. Drag sessions onto a group to file them.' : 'Click to collapse · double-click to rename · right-click for more'}
+      >
+        <IconChevron size={11} className={`sbg-chev ${open ? '' : 'closed'}`} />
+        {renaming ? (
+          <input
+            ref={inputRef}
+            className="rename-input sbg-input"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commit();
+              if (e.key === 'Escape') useStore.setState({ renamingGroup: null });
+              e.stopPropagation();
+            }}
+          />
+        ) : (
+          <span className="sbg-name">{g.name}</span>
+        )}
+        <span className="sbg-count">{members.length}</span>
+        <span className="spacer" />
+        {!open && needs > 0 && <span className="sbg-flag c-input" title={`${needs} need you`}>{needs}</span>}
+        {!open && working > 0 && <span className="sbg-flag c-working" title={`${working} working`}>{working}</span>}
+      </div>
+      {open && (members.length ? children : <div className="sbg-empty">{isDefault ? 'New sessions land here.' : 'Drag sessions here.'}</div>)}
+    </div>
   );
 }
 
