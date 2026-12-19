@@ -23,6 +23,8 @@ export interface LaunchOptions {
   initialPrompt?: string;
   continueLast?: boolean;
   resumeId?: string;
+  /** with resumeId: branch the conversation into a new session id (--fork-session) */
+  fork?: boolean;
   shell?: string;
   claudeName?: string;
 }
@@ -53,6 +55,33 @@ export interface SessionInfo {
   workingMs: number;
   toolCount: number;
   pid?: number;
+  /** imported from Claude Code's history (not started by TooManyTerminals) */
+  imported?: boolean;
+  /** session id this one was forked from */
+  forkedFrom?: string;
+}
+
+/** A conversation found in Claude Code's own history (~/.claude/projects). */
+export interface PastSession {
+  id: string;
+  title: string;
+  cwd: string;
+  cwdExists: boolean;
+  firstPrompt: string;
+  lastPrompt: string;
+  prompts: number;
+  startedAt: number;
+  lastActiveAt: number;
+  gitBranch?: string;
+}
+
+/** A backlog idea in the notepad. */
+export interface Note {
+  id: string;
+  text: string;
+  createdAt: number;
+  sentAt?: number;
+  sentTo?: string;
 }
 
 export interface CreateSessionOpts {
@@ -150,7 +179,8 @@ export type ClientMsg =
   | { t: 'req'; rid: number; op: string; args?: any };
 
 export type ServerMsg =
-  | { t: 'init'; sessions: SessionInfo[]; layout: LayoutState; settings: Settings; daemon: DaemonInfo }
+  | { t: 'init'; sessions: SessionInfo[]; layout: LayoutState; settings: Settings; daemon: DaemonInfo; notes: Note[] }
+  | { t: 'notes'; notes: Note[] }
   | { t: 'session'; s: SessionInfo }
   | { t: 'removed'; id: string }
   | { t: 'layout'; layout: LayoutState }

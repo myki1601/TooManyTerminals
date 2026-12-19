@@ -8,7 +8,8 @@ import { UI_DIR, DATA_DIR, VERSION, log } from './paths';
 import { SessionManager, WINDOWS_BUILD, type Client } from './sessions';
 import type { Store } from './store';
 import { isValidLayout, removeSessionFromLayout } from '../shared/layout';
-import type { ClientMsg, DaemonInfo, ServerMsg, Settings } from '../shared/types';
+import type { ClientMsg, DaemonInfo, Note, ServerMsg, Settings } from '../shared/types';
+import { scanPastSessions } from './history';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -159,6 +160,29 @@ export function createServer(store: Store, mgr: SessionManager, token: string, o
       case 'shutdown':
         setTimeout(onShutdown, 50);
         return;
+      case 'listPast': {
+        const known = mgr.knownClaudeIds();
+        return (await scanPastSessions()).filter((p) => !known.has(p.id));
+      }
+      case 'importPast': {
+        const all = await scanPastSessions();
+        const ids: string[] | undefined = Array.isArray(a.ids) ? a.ids : undefined;
+        return { imported: mgr.importPast(ids ? all.filter((p) => ids.includes(p.id)) : all) };
+      }
+      case 'fork':
+        return mgr.fork(a.id);
+      case 'send':
+        return mgr.sendText(a.id, String(a.text ?? ''));
+      case 'setNotes': {
+        if (!Array.isArray(a.notes)) throw new Error('notes must be a list');
+        store.notes = (a.notes as Note[])
+          .filter((n) => n && typeof n.id === 'string' && typeof n.text === 'string')
+          .slice(0, 1000)
+          .map((n) => ({ id: n.id, text: n.text.slice(0, 20000), createdAt: Number(n.createdAt) || Date.now(), sentAt: n.sentAt, sentTo: n.sentTo }));
+        store.save();
+        mgr.broadcast({ t: 'notes', notes: store.notes }, client ?? undefined);
+        return;
+      }
       case 'info':
         return daemonInfo();
       default:
@@ -188,7 +212,7 @@ export function createServer(store: Store, mgr: SessionManager, token: string, o
       },
     };
     mgr.clients.add(client);
-    client.send({ t: 'init', sessions: mgr.list(), layout: store.layout, settings: store.settings, daemon: daemonInfo() });
+    client.send({ t: 'init', sessions: mgr.list(), layout: store.layout, settings: store.settings, daemon: daemonInfo(), notes: store.notes });
     ws.on('message', async (raw) => {
       let m: ClientMsg;
       try {

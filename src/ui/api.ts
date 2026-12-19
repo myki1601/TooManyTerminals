@@ -83,6 +83,7 @@ class Api {
           sessions,
           layout: m.layout,
           settings: { ...defaultSettings(), ...m.settings },
+          notes: m.notes ?? [],
         });
         terms.pruneMissing(new Set(Object.keys(sessions)));
         terms.applySettings();
@@ -123,6 +124,9 @@ class Api {
         else p.reject(new Error(m.error || 'Request failed'));
         break;
       }
+      case 'notes':
+        useStore.setState({ notes: m.notes });
+        break;
       case 'toast':
         toast(m.msg, m.level);
         break;

@@ -12,6 +12,7 @@ import {
   dropOnPane,
   equalizePanes,
   focusPane,
+  forkSession,
   moveWorkspace,
   openMenu,
   projectOf,
@@ -44,6 +45,9 @@ import {
   IconSparkle,
   IconTerminal,
   IconSearch,
+  IconFork,
+  IconNote,
+  IconFolder,
 } from './icons';
 
 // ------------------------------------------------------------ top bar
@@ -54,6 +58,11 @@ export function TopBar() {
   const sidebarVisible = useStore((s) => s.prefs.sidebarVisible);
   const ws = activeWs();
   const zoomed = !!ws.zoomedPaneId;
+  const notesOpen = useStore((s) => s.prefs.notesOpen && s.prefs.sidebarVisible);
+  const noteCount = useStore((s) => s.notes.filter((n) => !n.sentAt).length);
+  const focusedPane = findLeaf(ws.root, ws.focusedPaneId);
+  const fs = focusedPane?.sessionId ? sessions[focusedPane.sessionId] : undefined;
+  const canFork = !!fs && fs.kind === 'claude' && fs.hasConversation;
   return (
     <div className="topbar">
       <div className="ws-tabs">
@@ -77,6 +86,24 @@ export function TopBar() {
         <button className={`btn ghost icon-only ${zoomed ? 'on' : ''}`} title="Zoom pane (Ctrl+Shift+Z)" onClick={() => toggleZoom()}>
           {zoomed ? <IconUnzoom /> : <IconZoom />}
         </button>
+        <span className="tb-sep" />
+        <button
+          className="btn ghost icon-only"
+          title="Fork conversation (Ctrl+Shift+K): branch the focused Claude session into a new one — the original is untouched"
+          disabled={!canFork}
+          onClick={() => forkSession()}
+        >
+          <IconFork />
+        </button>
+        <button
+          className={`btn ghost icon-only ${notesOpen ? 'on' : ''}`}
+          title="Notepad (Ctrl+Shift+J): jot down ideas and send them to a Claude session"
+          onClick={() => setPrefs({ notesOpen: !notesOpen, sidebarVisible: true })}
+        >
+          <IconNote />
+          {noteCount > 0 && <span className="tb-badge">{noteCount}</span>}
+        </button>
+        <span className="tb-sep" />
         <button className="btn ghost icon-only" title="Command palette (Ctrl+Shift+P)" onClick={() => useStore.setState({ palette: true })}>
           <IconCommand />
         </button>
@@ -350,6 +377,11 @@ function PaneHeader({ leaf, session, zoomed, multi }: { leaf: LeafNode; session?
         </>
       )}
       <div className="ph-actions">
+        {session?.kind === 'claude' && session.hasConversation && (
+          <button className="btn ghost icon-only tiny" title="Fork this conversation into a new session" onClick={() => forkSession(session.id)}>
+            <IconFork size={13} />
+          </button>
+        )}
         <button className="btn ghost icon-only tiny" title="Split right" onClick={() => splitPane('right', leaf.id)}>
           <IconSplitRight size={13} />
         </button>
@@ -392,7 +424,9 @@ function PaneBanner({ s, paneId }: { s: SessionInfo; paneId: string }) {
     <div className="pane-banner">
       <span>
         {s.status === 'dead'
-          ? 'This session stopped when TooManyTerminals was closed or restarted.'
+          ? s.imported
+            ? 'Past conversation — resuming…'
+            : 'This session stopped when TooManyTerminals was closed or restarted.'
           : `Process exited${s.exitCode != null ? ` with code ${s.exitCode}` : ''}.`}
       </span>
       <span className="spacer" />
@@ -478,14 +512,12 @@ function EmptyPane({ leaf, multi }: { leaf: LeafNode; multi: boolean }) {
           <IconSparkle size={18} /> Start something here
         </div>
         <div className="empty-actions">
-          <button className="btn primary" onClick={() => useStore.setState({ dialog: { type: 'new', paneId: leaf.id, placement: 'focused' } })}>
-            <IconPlus size={14} /> New Claude session…
+          <button className="btn primary" onClick={() => quick('claude')} title={cwd}>
+            <IconPlus size={14} /> New Claude terminal
           </button>
-          {cwd && (
-            <button className="btn" onClick={() => quick('claude')} title={cwd}>
-              Claude in {base(cwd)}
-            </button>
-          )}
+          <button className="btn" onClick={() => useStore.setState({ dialog: { type: 'new', paneId: leaf.id, placement: 'focused' } })}>
+            <IconFolder size={14} /> Other folder…
+          </button>
           <button className="btn" onClick={() => quick('shell')} title={cwd}>
             <IconTerminal size={14} /> Shell
           </button>

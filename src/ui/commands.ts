@@ -9,6 +9,8 @@ import {
   equalizePanes,
   focusDirection,
   focusedSession,
+  forkSession,
+  newTerminal,
   jumpToIndex,
   killSession,
   nextAttention,
@@ -38,6 +40,9 @@ const hasFocused = () => !!focusedSession();
 // Shortcuts avoid keys Claude Code uses (Ctrl+C/D/L/R/O/T/K, Esc, Shift+Tab, Alt+V...).
 export const KEYMAP: Record<string, string> = {
   'Ctrl+Shift+T': 'session.new',
+  'Ctrl+Shift+K': 'session.fork',
+  'Ctrl+Shift+H': 'session.import',
+  'Ctrl+Shift+J': 'notes.toggle',
   'Ctrl+Shift+Enter': 'session.quickRight',
   'Ctrl+Shift+D': 'pane.splitRight',
   'Ctrl+Shift+E': 'pane.splitDown',
@@ -103,7 +108,18 @@ function fontBy(delta: number) {
 export function getCommands(): Command[] {
   const set = useStore.setState;
   const cmds: Command[] = [
-    { id: 'session.new', title: 'New session…', category: 'Session', run: () => set({ dialog: { type: 'new' } }) },
+    { id: 'session.new', title: 'New Claude terminal', category: 'Session', run: () => newTerminal('claude') },
+    { id: 'session.newIn', title: 'New terminal in another folder…', category: 'Session', run: () => set({ dialog: { type: 'new' } }) },
+    { id: 'session.newShell', title: 'New shell terminal', category: 'Session', run: () => newTerminal('shell') },
+    {
+      id: 'session.fork',
+      title: 'Fork focused conversation into a new session',
+      category: 'Session',
+      enabled: () => focusedSession()?.kind === 'claude',
+      run: () => forkSession(),
+    },
+    { id: 'session.import', title: 'Import past Claude sessions…', category: 'Session', run: () => set({ dialog: { type: 'import' } }) },
+    { id: 'notes.toggle', title: 'Toggle notepad (idea backlog)', category: 'View', run: () => setPrefs({ notesOpen: !useStore.getState().prefs.notesOpen }) },
     { id: 'session.quickRight', title: 'Quick Claude session (same folder, split right)', category: 'Session', run: () => quickSession('right') },
     { id: 'session.quickDown', title: 'Quick Claude session (same folder, split down)', category: 'Session', run: () => quickSession('down') },
     { id: 'session.quickHere', title: 'Quick Claude session in focused pane', category: 'Session', run: () => quickSession('focused') },
