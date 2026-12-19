@@ -8,6 +8,7 @@ import type {
   LayoutState,
   Note,
   Placement,
+  SessionGroup,
   SessionInfo,
   SessionKind,
   SessionStatus,
@@ -47,15 +48,19 @@ export interface Toast {
 
 export type StatusFilter = 'all' | 'needs-input' | 'working' | 'done';
 export type SortMode = 'created' | 'status' | 'name' | 'recent';
-export type GroupMode = 'none' | 'project' | 'status';
+/** 'folders' = the user's own groups (with Default); the others are automatic. */
+export type GroupMode = 'folders' | 'project' | 'status';
 
 export interface Prefs {
   sidebarWidth: number;
   sidebarVisible: boolean;
   sort: SortMode;
   group: GroupMode;
-  notesOpen: boolean;
+  /** sessions whose notepad is open */
+  notesOpenFor: string[];
   notesWidth: number;
+  /** collapsed sidebar groups: group ids, or DEFAULT_GROUP */
+  collapsed: string[];
 }
 
 export interface State {
@@ -74,15 +79,26 @@ export interface State {
   statusFilter: StatusFilter;
   searchPane: string | null;
   renaming: string | null;
+  /** sidebar group whose name is being edited */
+  renamingGroup: string | null;
   toasts: Toast[];
   notes: Note[];
+  groups: SessionGroup[];
 }
+
+/** Id used for the Default group, which holds every session not filed elsewhere. */
+export const DEFAULT_GROUP = 'default';
 
 const PREFS_KEY = 'tmt.prefs';
 const loadPrefs = (): Prefs => {
-  const d: Prefs = { sidebarWidth: 340, sidebarVisible: true, sort: 'created', group: 'none', notesOpen: false, notesWidth: 340 };
+  const d: Prefs = { sidebarWidth: 340, sidebarVisible: true, sort: 'created', group: 'folders', notesOpenFor: [], notesWidth: 340, collapsed: [] };
   try {
-    return { ...d, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') };
+    const p = { ...d, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') };
+    if (!['folders', 'project', 'status'].includes(p.group)) p.group = 'folders'; // 'none' became 'folders'
+    delete (p as any).notesOpen; // was one switch for every session
+    if (!Array.isArray(p.notesOpenFor)) p.notesOpenFor = [];
+    if (!Array.isArray(p.collapsed)) p.collapsed = [];
+    return p;
   } catch {
     return d;
   }
@@ -104,8 +120,10 @@ export const useStore = create<State>(() => ({
   statusFilter: 'all',
   searchPane: null,
   renaming: null,
+  renamingGroup: null,
   toasts: [],
   notes: [],
+  groups: [],
 }));
 
 const get = useStore.getState;
@@ -432,6 +450,27 @@ export async function forkSession(id?: string) {
 
 // ---------------- notepad ----------------
 
+/** The session whose notepad applies right now: the focused one, if it's a Claude session. */
+export function notepadSession(s: State = get()): SessionInfo | null {
+  const id = focusedSessionId(s);
+  const f = id ? s.sessions[id] : undefined;
+  return f?.kind === 'claude' ? f : null;
+}
+export function isNotepadOpen(s: State = get()): boolean {
+  const n = notepadSession(s);
+  return !!n && s.prefs.notesOpenFor.includes(n.id);
+}
+/** Opens or closes the focused session's notepad; other sessions keep their own state. */
+export function toggleNotepad(open = !isNotepadOpen()) {
+  const n = notepadSession();
+  if (!n) {
+    if (open) toast('Focus a Claude session to open its notepad');
+    return;
+  }
+  const rest = get().prefs.notesOpenFor.filter((x) => x !== n.id && get().sessions[x]);
+  setPrefs({ notesOpenFor: open ? [...rest, n.id] : rest });
+}
+
 let notesTimer: any = null;
 function saveNotes(notes: Note[]) {
   set({ notes });
@@ -529,7 +568,10 @@ export async function restartSession(id: string, fresh = false) {
 export function removeSession(id: string) {
   const s = get().sessions[id];
   if (!s) return;
-  const go = () => sessionOp('remove', { id });
+  const go = () => {
+    sessionOp('remove', { id });
+    if (get().prefs.notesOpenFor.includes(id)) setPrefs({ notesOpenFor: get().prefs.notesOpenFor.filter((x) => x !== id) });
+  };
   if (isRunning(s.status))
     confirmAction(
       `Remove “${s.name}”?`,
@@ -567,6 +609,63 @@ export const STATUS_RANK: Record<SessionStatus, number> = {
 
 export const projectOf = (s: SessionInfo) => s.cwd.split(/[\\/]/).filter(Boolean).pop() || s.cwd;
 
+// ---------------- groups ----------------
+
+let groupsTimer: any = null;
+function saveGroups(groups: SessionGroup[]) {
+  set({ groups });
+  clearTimeout(groupsTimer);
+  groupsTimer = setTimeout(() => api.req('setGroups', { groups: get().groups }).catch((e) => toast(e.message || String(e), 'error')), 200);
+}
+/** Creates a group (optionally moving a session into it) and returns its id. */
+export function createGroup(name = 'New group', sessionId?: string): string {
+  const id = L.uid();
+  saveGroups([...get().groups, { id, name }]);
+  setPrefs({ group: 'folders', collapsed: get().prefs.collapsed.filter((x) => x !== id) });
+  if (sessionId) {
+    // the daemon must know the group before a session can be filed under it
+    clearTimeout(groupsTimer);
+    api
+      .req('setGroups', { groups: get().groups })
+      .then(() => setSessionGroup(sessionId, id))
+      .catch((e) => toast(e.message || String(e), 'error'));
+  }
+  return id;
+}
+export function renameGroup(id: string, name: string) {
+  if (!name.trim()) return;
+  saveGroups(get().groups.map((g) => (g.id === id ? { ...g, name: name.trim() } : g)));
+}
+/** Deletes a group; its sessions go back to Default. */
+export function deleteGroup(id: string) {
+  saveGroups(get().groups.filter((g) => g.id !== id));
+  set({ sessions: Object.fromEntries(Object.entries(get().sessions).map(([k, s]) => [k, s.groupId === id ? { ...s, groupId: undefined } : s])) });
+}
+export function moveGroup(id: string, delta: number) {
+  const g = [...get().groups];
+  const i = g.findIndex((x) => x.id === id);
+  const j = i + delta;
+  if (i < 0 || j < 0 || j >= g.length) return;
+  [g[i], g[j]] = [g[j], g[i]];
+  saveGroups(g);
+}
+/** Files a session under a group, or back under Default. */
+export function setSessionGroup(sessionId: string, groupId: string | undefined) {
+  const s = get().sessions[sessionId];
+  const gid = groupId === DEFAULT_GROUP ? undefined : groupId;
+  if (!s || (s.groupId || undefined) === gid) return;
+  set({ sessions: { ...get().sessions, [sessionId]: { ...s, groupId: gid } } });
+  sessionOp('update', { id: sessionId, patch: { groupId: gid ?? null } }); // null, as JSON drops undefined
+}
+export function toggleGroupCollapsed(id: string) {
+  const c = get().prefs.collapsed;
+  setPrefs({ collapsed: c.includes(id) ? c.filter((x) => x !== id) : [...c, id] });
+}
+/** The group a session shows under, taking unknown group ids as Default. */
+export function groupIdOf(s: SessionInfo, groups: SessionGroup[] = get().groups): string {
+  return s.groupId && groups.some((g) => g.id === s.groupId) ? s.groupId : DEFAULT_GROUP;
+}
+
 export function orderedSessions(s: State): SessionInfo[] {
   let list = Object.values(s.sessions);
   const q = s.filter.trim().toLowerCase();
@@ -582,8 +681,15 @@ export function orderedSessions(s: State): SessionInfo[] {
     if (sort === 'recent') return b.lastActiveAt - a.lastActiveAt;
     return a.createdAt - b.createdAt;
   };
+  const rank = (x: SessionInfo) => {
+    const gid = groupIdOf(x, s.groups);
+    return gid === DEFAULT_GROUP ? -1 : s.groups.findIndex((g) => g.id === gid);
+  };
   list.sort((a, b) => {
-    if (group === 'project') {
+    if (group === 'folders') {
+      const g = rank(a) - rank(b);
+      if (g) return g;
+    } else if (group === 'project') {
       const g = projectOf(a).localeCompare(projectOf(b));
       if (g) return g;
     } else if (group === 'status') {

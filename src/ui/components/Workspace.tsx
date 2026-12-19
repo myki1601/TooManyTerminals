@@ -29,6 +29,9 @@ import {
   STATUS_RANK,
   focusedSessionId,
   notesFor,
+  isNotepadOpen,
+  notepadSession,
+  toggleNotepad,
 } from '../store';
 import * as terms from '../terminals';
 import { StatusIcon, subtitle } from './Common';
@@ -61,7 +64,8 @@ export function TopBar() {
   const sidebarVisible = useStore((s) => s.prefs.sidebarVisible);
   const ws = activeWs();
   const zoomed = !!ws.zoomedPaneId;
-  const notesOpen = useStore((s) => s.prefs.notesOpen);
+  const notesOpen = useStore((s) => isNotepadOpen(s));
+  const canNotes = useStore((s) => !!notepadSession(s));
   const noteCount = useStore((s) => {
     const id = focusedSessionId(s);
     if (!id || s.sessions[id].kind !== 'claude') return 0;
@@ -108,8 +112,9 @@ export function TopBar() {
         </button>
         <button
           className={`btn ghost icon-only ${notesOpen ? 'on' : ''}`}
-          title="Notepad (Ctrl+Shift+J): jot down ideas and send them to a Claude session"
-          onClick={() => setPrefs({ notesOpen: !notesOpen })}
+          title={canNotes ? "Notepad (Ctrl+Shift+J): this session's own ideas, ready to send to it" : 'Notepad: focus a Claude session to open its notes'}
+          disabled={!canNotes}
+          onClick={() => toggleNotepad()}
         >
           <IconNote />
           {noteCount > 0 && <span className="tb-badge">{noteCount}</span>}

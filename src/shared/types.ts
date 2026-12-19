@@ -59,6 +59,14 @@ export interface SessionInfo {
   imported?: boolean;
   /** session id this one was forked from */
   forkedFrom?: string;
+  /** the sidebar group it's filed under; none means the Default group */
+  groupId?: string;
+}
+
+/** A user-made sidebar group for organizing sessions. Purely a label: it changes nothing about how they run. */
+export interface SessionGroup {
+  id: string;
+  name: string;
 }
 
 /** A conversation found in Claude Code's own history (~/.claude/projects). */
@@ -181,8 +189,9 @@ export type ClientMsg =
   | { t: 'req'; rid: number; op: string; args?: any };
 
 export type ServerMsg =
-  | { t: 'init'; sessions: SessionInfo[]; layout: LayoutState; settings: Settings; daemon: DaemonInfo; notes: Note[] }
+  | { t: 'init'; sessions: SessionInfo[]; layout: LayoutState; settings: Settings; daemon: DaemonInfo; notes: Note[]; groups: SessionGroup[] }
   | { t: 'notes'; notes: Note[] }
+  | { t: 'groups'; groups: SessionGroup[] }
   | { t: 'session'; s: SessionInfo }
   | { t: 'removed'; id: string }
   | { t: 'layout'; layout: LayoutState }
