@@ -16,6 +16,7 @@ export function defaultSettings(): Settings {
     closeToTray: true,
     gpu: true,
     copyOnSelect: false,
+    noColor: false,
     shiftEnterNewline: true,
     snapshotLines: 3000,
     recentDirs: [],

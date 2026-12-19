@@ -363,7 +363,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
     for (const k of Object.keys(draft) as (keyof Settings)[]) if (JSON.stringify(draft[k]) !== JSON.stringify(settings[k])) (patch as any)[k] = draft[k];
     if (Object.keys(patch).length) updateSettings(patch);
     if (bridge && patch.closeToTray !== undefined) bridge.setCloseToTray(!!patch.closeToTray);
-    toast('Settings saved');
+    toast(patch.noColor !== undefined ? 'Settings saved — restart a session to switch its colour' : 'Settings saved');
     onClose();
   };
 
@@ -434,6 +434,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
           </label>
         </div>
         <Check k="copyOnSelect" label="Copy on select" />
+        <Check k="noColor" label="No colour" hint="sessions print plain text (sets NO_COLOR); applies when a session starts or restarts" />
 
         {daemon && (
           <p className="muted small about">

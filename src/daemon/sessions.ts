@@ -347,6 +347,7 @@ export class SessionManager {
 
   private buildEnv(s: Session) {
     const env = childEnv();
+    if (this.store.settings.noColor) env.NO_COLOR = '1';
     env.TMT_SESSION = s.info.id;
     const userStatus = userStatusLineCommand();
     if (userStatus) env.TMT_USER_STATUSLINE = userStatus;
