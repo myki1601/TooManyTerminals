@@ -48,8 +48,8 @@ Run `npm link` once to get global `tmt` / `toomanyterminals` commands.
   a session; reopening reattaches and repaints the exact screen from a headless terminal
   emulator. Window close hides to the tray by default.
 - **Survives reboots.** Each Claude session is launched with a known `--session-id`. When the
-  daemon starts again it relaunches every session with `claude --resume <id>` in its folder
-  (Settings → *Automatically resume sessions*). Last screens are kept in `~/.toomanyterminals/screens`.
+  daemon starts again it relaunches every session that was running with `claude --resume <id>` in
+  its folder (Settings → *Resume running sessions*). Last screens are kept in `~/.toomanyterminals/screens`.
 - **Exact status from hooks.** Sessions are started with `--settings ~/.toomanyterminals/claude-hooks.json`,
   which adds lifecycle hooks (SessionStart, UserPromptSubmit, Pre/PostToolUse, PermissionRequest,
   Notification, Stop…) that forward events to the daemon. Your own settings and hooks are untouched.
@@ -75,10 +75,24 @@ filter chips, Alt+1…9 hotkeys.
 not already looking at it); click to jump straight to it. Tray icon and taskbar badge change
 colour (amber = needs you, green = done, blue = working); window title shows the count.
 
-**Sessions** — new-session dialog with folder autocomplete + recents, model, permission mode,
-effort, git-worktree isolation, continue-last, resume-by-id, first prompt, extra CLI args, and
-where to open it. Presets (editable in Settings). Restart with resume, restart fresh, stop,
+**Sessions** — **New** opens a Claude terminal immediately in the default folder
+(`~/Workspace`, changeable in Settings), in an empty pane or the focused one; arrange it yourself.
+The arrow next to it offers a shell or another folder. Restart with resume, restart fresh, stop,
 remove, open folder in Explorer / VS Code, copy `claude --resume` command.
+
+**Import past sessions** — the download button in the sidebar header lists every conversation in
+Claude Code's history (`~/.claude/projects`) with its title, folder, prompt count and last prompt.
+Import all or a selection; they appear as stopped sessions and resume where they left off the
+moment you open one. Already-imported conversations are skipped.
+
+**Fork** — the fork button (top bar, pane header, right-click menu, Ctrl+Shift+K) branches a Claude
+conversation into a new session (`claude --resume <id> --fork-session`). The fork has the full
+history but its own id; the original keeps running untouched.
+
+**Notepad** — the notepad button (Ctrl+Shift+J) opens an idea backlog under the session list.
+Type an idea and press Enter. Each idea has a **Send** button that types it into the focused Claude
+session (or pick another one from its arrow) and presses Enter; sent ideas move to a *Sent* list.
+Notes are saved in the daemon.
 
 **Terminal** — WebGL rendering, clickable links, find (Ctrl+Shift+F), Ctrl+C copies when text is
 selected, Ctrl+V / right-click paste, Shift+Enter newline for Claude, drag files from Explorer
@@ -88,7 +102,10 @@ to paste their paths (images too).
 
 | | |
 | --- | --- |
-| Ctrl+Shift+T | New session… |
+| Ctrl+Shift+T | New Claude terminal (default folder) |
+| Ctrl+Shift+K | Fork the focused conversation |
+| Ctrl+Shift+J | Notepad |
+| Ctrl+Shift+H | Import past Claude sessions |
 | Ctrl+Shift+Enter | Quick Claude session in the same folder, split right |
 | Ctrl+Shift+A | Jump to next session that needs you |
 | Ctrl+Shift+P | Command palette (sessions, workspaces, every command) |
@@ -108,7 +125,7 @@ Shortcuts avoid the keys Claude Code itself uses (Esc, Ctrl+C/D/L/R/O/T, Shift+T
 
 ## Files
 
-- `~/.toomanyterminals/state.json` — sessions, layout, settings
+- `~/.toomanyterminals/state.json` — sessions, layout, settings, notepad
 - `~/.toomanyterminals/screens/` — last screen of every session
 - `~/.toomanyterminals/daemon.log` — daemon log
 - `~/.toomanyterminals/daemon.json` — port + access token of the running daemon (localhost only, token-protected)

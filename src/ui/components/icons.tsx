@@ -46,3 +46,8 @@ export const Logo = ({ size = 18 }: { size?: number }) => (
     <rect x="13" y="13" width="6" height="6" rx="1.6" fill="#f5b83d" />
   </svg>
 );
+export const IconFork = (p: P) => <S {...p}><circle cx="4.5" cy="3.5" r="1.5" /><circle cx="11.5" cy="3.5" r="1.5" /><circle cx="8" cy="12.5" r="1.5" /><path d="M4.5 5v1.5a2 2 0 002 2h3a2 2 0 002-2V5M8 8.5V11" /></S>;
+export const IconNote = (p: P) => <S {...p}><path d="M3.5 2.5h6l3 3v8h-9z" /><path d="M9.5 2.5v3h3M5.5 8.5h5M5.5 11h3.5" /></S>;
+export const IconImport = (p: P) => <S {...p}><path d="M8 2v8M4.8 6.8L8 10l3.2-3.2M2.5 11v2.5h11V11" /></S>;
+export const IconSend = (p: P) => <S {...p}><path d="M2 8l11.5-5.5L9 14l-1.5-4.5L2 8zM7.5 9.5l6-7" /></S>;
+export const IconTrash = (p: P) => <S {...p}><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 9h5.8l.6-9" /></S>;

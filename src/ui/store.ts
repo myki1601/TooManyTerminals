@@ -6,6 +6,7 @@ import type {
   DaemonInfo,
   DropZone,
   LayoutState,
+  Note,
   Placement,
   SessionInfo,
   SessionKind,
@@ -19,6 +20,7 @@ export type Dialog =
   | { type: 'new'; paneId?: string; placement?: Placement; kind?: SessionKind; cwd?: string; preset?: string }
   | { type: 'settings' }
   | { type: 'help' }
+  | { type: 'import' }
   | { type: 'confirm'; title: string; body: string; confirmLabel: string; danger?: boolean; onConfirm: () => void }
   | null;
 
@@ -52,6 +54,7 @@ export interface Prefs {
   sidebarVisible: boolean;
   sort: SortMode;
   group: GroupMode;
+  notesOpen: boolean;
 }
 
 export interface State {
@@ -71,11 +74,12 @@ export interface State {
   searchPane: string | null;
   renaming: string | null;
   toasts: Toast[];
+  notes: Note[];
 }
 
 const PREFS_KEY = 'tmt.prefs';
 const loadPrefs = (): Prefs => {
-  const d: Prefs = { sidebarWidth: 340, sidebarVisible: true, sort: 'created', group: 'none' };
+  const d: Prefs = { sidebarWidth: 340, sidebarVisible: true, sort: 'created', group: 'none', notesOpen: false };
   try {
     return { ...d, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') };
   } catch {
@@ -100,6 +104,7 @@ export const useStore = create<State>(() => ({
   searchPane: null,
   renaming: null,
   toasts: [],
+  notes: [],
 }));
 
 const get = useStore.getState;
@@ -200,7 +205,11 @@ export function placeSession(sid: string, placement: Placement, paneId?: string)
 /** Bring a session into view: focus it if visible, else switch workspace, else put it in the focused pane. */
 export function showSession(sid: string) {
   const s = get();
-  if (!s.sessions[sid]) return;
+  const info = s.sessions[sid];
+  if (!info) return;
+  // 'dead' = stopped by a daemon restart or imported from history: resume on open.
+  // ('exited' means it was quit on purpose; that waits for the Resume button.)
+  if (info.status === 'dead') sessionOp('revive', { id: sid });
   const ws = activeWs(s);
   const here = L.findLeafBySession(ws.root, sid);
   if (here) {
@@ -381,13 +390,76 @@ export async function createSession(opts: CreateSessionOpts, placement: Placemen
 
 export function defaultCwd(): string {
   const s = get();
-  return focusedSession(s)?.cwd || s.settings.defaultCwd || s.settings.recentDirs[0] || s.daemon?.home || '';
+  return s.settings.defaultCwd || s.daemon?.home || '';
 }
 
-/** New Claude session in the focused session's folder, no dialog. */
+/** Open a new terminal right away: default folder, shown in an empty pane or the focused one. */
+export async function newTerminal(kind: SessionKind = 'claude', cwd?: string) {
+  try {
+    const info = await api.req<SessionInfo>('create', { kind, cwd: cwd || defaultCwd() });
+    set({ sessions: { ...get().sessions, [info.id]: info } });
+    showSession(info.id);
+    return info;
+  } catch (e: any) {
+    toast(e.message || String(e), 'error');
+  }
+}
+
+/** New session placed explicitly (split right/down) — used by pane buttons and shortcuts. */
 export async function quickSession(placement: Placement = 'right', kind: SessionKind = 'claude') {
   try {
     await createSession({ kind, cwd: defaultCwd() }, placement);
+  } catch (e: any) {
+    toast(e.message || String(e), 'error');
+  }
+}
+
+/** Branch a Claude conversation into a new session; the original keeps running untouched. */
+export async function forkSession(id?: string) {
+  const sid = id ?? focusedSessionId();
+  const src = sid ? get().sessions[sid] : null;
+  if (!src || src.kind !== 'claude') return toast('Select a Claude session to fork', 'error');
+  try {
+    const info = await api.req<SessionInfo>('fork', { id: src.id });
+    set({ sessions: { ...get().sessions, [info.id]: info } });
+    showSession(info.id);
+    toast(`Forked “${src.name}” — the original is still in the sidebar`);
+  } catch (e: any) {
+    toast(e.message || String(e), 'error');
+  }
+}
+
+// ---------------- notepad ----------------
+
+let notesTimer: any = null;
+function saveNotes(notes: Note[]) {
+  set({ notes });
+  clearTimeout(notesTimer);
+  notesTimer = setTimeout(() => api.req('setNotes', { notes: get().notes }).catch(() => {}), 300);
+}
+export function addNote(text: string) {
+  if (!text.trim()) return;
+  saveNotes([{ id: L.uid(), text: text.trim(), createdAt: Date.now() }, ...get().notes]);
+}
+export function editNote(id: string, text: string) {
+  saveNotes(get().notes.map((n) => (n.id === id ? { ...n, text } : n)));
+}
+export function deleteNote(id: string) {
+  saveNotes(get().notes.filter((n) => n.id !== id));
+}
+export function clearSentNotes() {
+  saveNotes(get().notes.filter((n) => !n.sentAt));
+}
+export async function sendNote(noteId: string, sessionId: string) {
+  const n = get().notes.find((x) => x.id === noteId);
+  const s = get().sessions[sessionId];
+  if (!n || !s || !n.text.trim()) return;
+  try {
+    if (s.status === 'dead' || s.status === 'exited') throw new Error(`“${s.name}” isn't running — open it first`);
+    await api.req('send', { id: sessionId, text: n.text });
+    saveNotes(get().notes.map((x) => (x.id === noteId ? { ...x, sentAt: Date.now(), sentTo: s.name } : x)));
+    showSession(sessionId);
+    toast(`Sent to “${s.name}”`);
   } catch (e: any) {
     toast(e.message || String(e), 'error');
   }

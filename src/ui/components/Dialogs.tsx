@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { LaunchOptions, PermissionMode, Placement, Preset, SessionKind, Settings } from '../../shared/types';
-import { useStore, createSession, defaultCwd, updateSettings, toast, type Dialog } from '../store';
+import { useEffect, useMemo, useState } from 'react';
+import type { PastSession, SessionInfo, SessionKind, Settings } from '../../shared/types';
+import { useStore, defaultCwd, placeSession, showSession, updateSettings, toast, type Dialog } from '../store';
+import { rel, useNow } from './Common';
 import { api } from '../api';
 import { bridge } from '../bridge';
 import { KEYMAP } from '../commands';
@@ -43,6 +44,8 @@ export function Dialogs() {
       return <SettingsDialog onClose={close} />;
     case 'help':
       return <HelpDialog onClose={close} />;
+    case 'import':
+      return <ImportDialog onClose={close} />;
     case 'confirm':
       return (
         <Modal title={dialog.title} onClose={close}>
@@ -69,42 +72,18 @@ export function Dialogs() {
   }
 }
 
-// ------------------------------------------------------------ new session
-
-const MODELS = [
-  { v: '', l: 'Default' },
-  { v: 'opus', l: 'Opus' },
-  { v: 'sonnet', l: 'Sonnet' },
-  { v: 'haiku', l: 'Haiku' },
-  { v: 'fable', l: 'Fable' },
-];
-const MODES: { v: PermissionMode; l: string }[] = [
-  { v: '', l: 'Default (your settings)' },
-  { v: 'manual', l: 'Manual — ask for everything' },
-  { v: 'acceptEdits', l: 'Accept edits' },
-  { v: 'plan', l: 'Plan mode' },
-  { v: 'auto', l: 'Auto' },
-  { v: 'bypassPermissions', l: 'Bypass permissions ⚠' },
-];
-const EFFORTS = ['', 'low', 'medium', 'high', 'xhigh', 'max'];
+// ------------------------------------------------------------ new session (folder picker)
 
 function NewSessionDialog({ d, onClose }: { d: Extract<Dialog, { type: 'new' }>; onClose: () => void }) {
   const settings = useStore((s) => s.settings);
-  const preset = settings.presets.find((p) => p.id === d.preset);
-  const [kind, setKind] = useState<SessionKind>(d.kind ?? preset?.kind ?? 'claude');
+  const [kind, setKind] = useState<SessionKind>(d.kind ?? 'claude');
   const [cwd, setCwd] = useState(d.cwd ?? defaultCwd());
   const [name, setName] = useState('');
-  const [launch, setLaunch] = useState<LaunchOptions>({ ...(preset?.launch ?? {}) });
-  const [useWorktree, setUseWorktree] = useState(preset?.launch.worktree !== undefined);
-  const [placement, setPlacement] = useState<Placement>(d.paneId ? 'focused' : d.placement ?? settings.newSessionPlacement);
-  const [showAdvanced, setShowAdvanced] = useState(!!(preset?.launch.extraArgs || preset?.launch.effort));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [dirInfo, setDirInfo] = useState<{ exists: boolean; entries: string[] }>({ exists: true, entries: [] });
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [hi, setHi] = useState(-1);
-  const promptRef = useRef<HTMLTextAreaElement>(null);
-  const L = (patch: Partial<LaunchOptions>) => setLaunch((l) => ({ ...l, ...patch }));
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -123,24 +102,14 @@ function NewSessionDialog({ d, onClose }: { d: Extract<Dialog, { type: 'new' }>;
     return [...new Set([...subs, ...recents])].slice(0, 12);
   }, [cwd, dirInfo, settings.recentDirs]);
 
-  const applyPreset = (p: Preset) => {
-    setKind(p.kind);
-    setLaunch({ ...p.launch });
-    setUseWorktree(p.launch.worktree !== undefined);
-  };
-
   const submit = async () => {
     setError('');
     setBusy(true);
     try {
-      const l: LaunchOptions = { ...launch };
-      if (!useWorktree) delete l.worktree;
-      else l.worktree = (l.worktree ?? '').trim();
-      if (kind === 'shell') {
-        for (const k of Object.keys(l) as (keyof LaunchOptions)[]) if (k !== 'shell') delete l[k];
-      }
-      await createSession({ kind, cwd, name: name.trim() || undefined, launch: l }, placement, d.paneId);
-      if (!d.paneId && placement !== settings.newSessionPlacement) updateSettings({ newSessionPlacement: placement });
+      const info = await api.req<SessionInfo>('create', { kind, cwd, name: name.trim() || undefined });
+      useStore.setState({ sessions: { ...useStore.getState().sessions, [info.id]: info } });
+      if (d.paneId) placeSession(info.id, 'focused', d.paneId);
+      else showSession(info.id);
       onClose();
     } catch (e: any) {
       setError(e.message || String(e));
@@ -154,18 +123,12 @@ function NewSessionDialog({ d, onClose }: { d: Extract<Dialog, { type: 'new' }>;
   };
 
   return (
-    <Modal title="New session" onClose={onClose} wide>
+    <Modal title="New terminal" onClose={onClose}>
       <form
         className="modal-body form"
         onSubmit={(e) => {
           e.preventDefault();
           submit();
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-            e.preventDefault();
-            submit();
-          }
         }}
       >
         <div className="kind-toggle">
@@ -175,16 +138,6 @@ function NewSessionDialog({ d, onClose }: { d: Extract<Dialog, { type: 'new' }>;
           <button type="button" className={kind === 'shell' ? 'on' : ''} onClick={() => setKind('shell')}>
             <IconTerminal size={14} /> Shell
           </button>
-          <span className="spacer" />
-          <div className="presets">
-            {settings.presets
-              .filter((p) => p.kind === kind)
-              .map((p) => (
-                <button type="button" key={p.id} className="btn ghost small" onClick={() => applyPreset(p)} title="Apply preset">
-                  {p.name}
-                </button>
-              ))}
-          </div>
         </div>
 
         <label className="field">
@@ -253,119 +206,137 @@ function NewSessionDialog({ d, onClose }: { d: Extract<Dialog, { type: 'new' }>;
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Optional — defaults to the folder name" />
         </label>
 
-        {kind === 'claude' ? (
-          <>
-            <div className="field-row">
-              <label className="field">
-                <span>Model</span>
-                <select value={launch.model ?? ''} onChange={(e) => L({ model: e.target.value || undefined })}>
-                  {MODELS.map((m) => (
-                    <option key={m.v} value={m.v}>
-                      {m.l}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>Permission mode</span>
-                <select value={launch.permissionMode ?? ''} onChange={(e) => L({ permissionMode: (e.target.value || undefined) as PermissionMode })}>
-                  {MODES.map((m) => (
-                    <option key={m.v} value={m.v}>
-                      {m.l}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <div className="field-row">
-              <label className="check">
-                <input type="checkbox" checked={!!launch.continueLast} onChange={(e) => L({ continueLast: e.target.checked || undefined, resumeId: undefined })} />
-                Continue the most recent conversation in this folder
-              </label>
-            </div>
-            <div className="field-row">
-              <label className="check">
-                <input type="checkbox" checked={useWorktree} onChange={(e) => setUseWorktree(e.target.checked)} />
-                Isolate in a new git worktree
-              </label>
-              {useWorktree && (
-                <input className="inline" value={launch.worktree ?? ''} onChange={(e) => L({ worktree: e.target.value })} placeholder="worktree name (optional)" />
-              )}
-            </div>
-            <label className="field">
-              <span>First prompt</span>
-              <textarea
-                ref={promptRef}
-                rows={3}
-                value={launch.initialPrompt ?? ''}
-                onChange={(e) => L({ initialPrompt: e.target.value || undefined })}
-                placeholder="Optional — Claude starts working on this immediately"
-              />
-            </label>
-            <button type="button" className="link" onClick={() => setShowAdvanced(!showAdvanced)}>
-              {showAdvanced ? '▾' : '▸'} Advanced
-            </button>
-            {showAdvanced && (
-              <div className="field-row">
-                <label className="field">
-                  <span>Effort</span>
-                  <select value={launch.effort ?? ''} onChange={(e) => L({ effort: e.target.value || undefined })}>
-                    {EFFORTS.map((x) => (
-                      <option key={x} value={x}>
-                        {x || 'Default'}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="field grow">
-                  <span>Resume session id</span>
-                  <input value={launch.resumeId ?? ''} onChange={(e) => L({ resumeId: e.target.value.trim() || undefined, continueLast: undefined })} placeholder="uuid" />
-                </label>
-                <label className="field grow">
-                  <span>Extra CLI arguments</span>
-                  <input value={launch.extraArgs ?? ''} onChange={(e) => L({ extraArgs: e.target.value || undefined })} placeholder="--add-dir ../lib --chrome" />
-                </label>
-              </div>
-            )}
-          </>
-        ) : (
-          <label className="field">
-            <span>Shell command</span>
-            <input value={launch.shell ?? ''} onChange={(e) => L({ shell: e.target.value || undefined })} placeholder={settings.shell} />
-          </label>
-        )}
-
-        {!d.paneId && (
-          <div className="field">
-            <span>Open in</span>
-            <div className="seg">
-              {(
-                [
-                  ['focused', 'Focused pane'],
-                  ['right', 'Split right'],
-                  ['down', 'Split down'],
-                  ['background', 'Background'],
-                ] as [Placement, string][]
-              ).map(([v, l]) => (
-                <button type="button" key={v} className={placement === v ? 'on' : ''} onClick={() => setPlacement(v)}>
-                  {l}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
         {error && <div className="err-box">{error}</div>}
         <div className="modal-foot">
-          <span className="muted small">Ctrl+Enter to start</span>
           <span className="spacer" />
           <button type="button" className="btn ghost" onClick={onClose}>
             Cancel
           </button>
           <button type="submit" className="btn primary" disabled={busy || !cwd}>
-            {busy ? 'Starting…' : kind === 'claude' ? 'Start Claude' : 'Start shell'}
+            {busy ? 'Opening…' : 'Open terminal'}
           </button>
         </div>
       </form>
+    </Modal>
+  );
+}
+
+// ------------------------------------------------------------ import past sessions
+
+function ImportDialog({ onClose }: { onClose: () => void }) {
+  const [items, setItems] = useState<PastSession[] | null>(null);
+  const [error, setError] = useState('');
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState(false);
+  const now = useNow(60000);
+
+  useEffect(() => {
+    api
+      .req<PastSession[]>('listPast')
+      .then((r) => {
+        setItems(r);
+        setSel(new Set(r.filter((p) => p.cwdExists).map((p) => p.id)));
+      })
+      .catch((e) => setError(e.message || String(e)));
+  }, []);
+
+  const shown = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return (items ?? []).filter((p) => !needle || `${p.title} ${p.cwd} ${p.firstPrompt} ${p.lastPrompt}`.toLowerCase().includes(needle));
+  }, [items, q]);
+
+  const toggle = (id: string) =>
+    setSel((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const allShownSelected = shown.length > 0 && shown.every((p) => sel.has(p.id));
+
+  const go = async (ids?: string[]) => {
+    setBusy(true);
+    try {
+      const r = await api.req<{ imported: number }>('importPast', ids ? { ids } : {});
+      toast(r.imported ? `Imported ${r.imported} past session${r.imported === 1 ? '' : 's'} — click one to resume it` : 'Nothing new to import');
+      onClose();
+    } catch (e: any) {
+      setError(e.message || String(e));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title="Import past Claude sessions" onClose={onClose} wide>
+      <div className="modal-body form">
+        <p className="muted small" style={{ margin: 0 }}>
+          Conversations from Claude Code's history (~/.claude/projects). Imported sessions appear in the sidebar as stopped and resume
+          where they left off when you open them.
+        </p>
+        {error && <div className="err-box">{error}</div>}
+        {!items && !error && <div className="muted">Scanning your Claude history…</div>}
+        {items && items.length === 0 && <div className="muted">No past sessions to import — everything is already in TooManyTerminals.</div>}
+        {items && items.length > 0 && (
+          <>
+            <div className="imp-bar">
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Filter ${items.length} conversations…`} autoFocus />
+              <button
+                type="button"
+                className="btn ghost small"
+                onClick={() =>
+                  setSel((s) => {
+                    const n = new Set(s);
+                    for (const p of shown) allShownSelected ? n.delete(p.id) : n.add(p.id);
+                    return n;
+                  })
+                }
+              >
+                {allShownSelected ? 'Select none' : 'Select all'}
+              </button>
+            </div>
+            <div className="imp-list">
+              {shown.map((p) => (
+                <label key={p.id} className={`imp-row ${sel.has(p.id) ? 'on' : ''}`} title={`${p.firstPrompt}\n\nLast: ${p.lastPrompt}`}>
+                  <input type="checkbox" checked={sel.has(p.id)} onChange={() => toggle(p.id)} />
+                  <div className="imp-main">
+                    <div className="imp-top">
+                      <span className="imp-title">{p.title}</span>
+                      <span className="spacer" />
+                      <span className="muted small">
+                        {p.prompts} prompt{p.prompts === 1 ? '' : 's'} · {rel(p.lastActiveAt, now)}
+                      </span>
+                    </div>
+                    <div className="imp-sub muted small">
+                      <IconFolder size={11} /> {p.cwd}
+                      {!p.cwdExists && <span className="err"> (folder missing)</span>}
+                      {p.gitBranch && <> · {p.gitBranch}</>}
+                    </div>
+                    {p.lastPrompt && p.lastPrompt !== p.title && <div className="imp-prompt small">“{p.lastPrompt}”</div>}
+                  </div>
+                </label>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+      <div className="modal-foot">
+        <span className="muted small">{items && items.length > 0 ? `${sel.size} selected` : ''}</span>
+        <span className="spacer" />
+        <button className="btn ghost" onClick={onClose}>
+          Cancel
+        </button>
+        {items && items.length > 0 && (
+          <>
+            <button className="btn" disabled={busy} onClick={() => go()}>
+              Import all ({items.length})
+            </button>
+            <button className="btn primary" disabled={busy || sel.size === 0} onClick={() => go([...sel])}>
+              {busy ? 'Importing…' : `Import ${sel.size} selected`}
+            </button>
+          </>
+        )}
+      </div>
     </Modal>
   );
 }
@@ -376,8 +347,6 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
   const settings = useStore((s) => s.settings);
   const daemon = useStore((s) => s.daemon);
   const [draft, setDraft] = useState<Settings>(settings);
-  const [presetsText, setPresetsText] = useState(JSON.stringify(settings.presets, null, 2));
-  const [presetErr, setPresetErr] = useState('');
   const [loginItem, setLoginItem] = useState<boolean | null>(null);
   useEffect(() => {
     bridge?.getLoginItem().then(setLoginItem);
@@ -385,17 +354,8 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
   const S = (patch: Partial<Settings>) => setDraft((d) => ({ ...d, ...patch }));
 
   const save = () => {
-    let presets = draft.presets;
-    try {
-      presets = JSON.parse(presetsText);
-      if (!Array.isArray(presets)) throw new Error('Presets must be an array');
-    } catch (e: any) {
-      setPresetErr(e.message);
-      return;
-    }
     const patch: Partial<Settings> = {};
     for (const k of Object.keys(draft) as (keyof Settings)[]) if (JSON.stringify(draft[k]) !== JSON.stringify(settings[k])) (patch as any)[k] = draft[k];
-    if (JSON.stringify(presets) !== JSON.stringify(settings.presets)) patch.presets = presets;
     if (Object.keys(patch).length) updateSettings(patch);
     if (bridge && patch.closeToTray !== undefined) bridge.setCloseToTray(!!patch.closeToTray);
     toast('Settings saved');
@@ -415,7 +375,11 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Settings" onClose={onClose} wide>
       <div className="modal-body form settings">
-        <h3>Claude Code</h3>
+        <h3>General</h3>
+        <label className="field">
+          <span>Default folder for new terminals</span>
+          <input value={draft.defaultCwd} onChange={(e) => S({ defaultCwd: e.target.value })} placeholder={daemon?.home} />
+        </label>
         <div className="field-row">
           <label className="field">
             <span>Claude command</span>
@@ -431,13 +395,8 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
             <span>Shell</span>
             <input value={draft.shell} onChange={(e) => S({ shell: e.target.value })} placeholder="powershell.exe / pwsh.exe / cmd.exe" />
           </label>
-          <label className="field grow">
-            <span>Default folder</span>
-            <input value={draft.defaultCwd} onChange={(e) => S({ defaultCwd: e.target.value })} placeholder={daemon?.home} />
-          </label>
         </div>
-        <Check k="autoRevive" label="Automatically resume sessions when TooManyTerminals starts" hint="brings everything back after a reboot" />
-        <Check k="stallDetection" label="Screen-based status detection" hint="catches Esc-interrupts and answered prompts that hooks don't report" />
+        <Check k="autoRevive" label="Resume running sessions when TooManyTerminals starts" hint="brings everything back after a reboot" />
 
         <h3>Notifications</h3>
         <Check k="notifyOnInput" label="Notify when a session needs my input" />
@@ -468,25 +427,8 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
             <span>Size</span>
             <input type="number" min={8} max={28} value={draft.fontSize} onChange={(e) => S({ fontSize: Number(e.target.value) || 13 })} />
           </label>
-          <label className="field small">
-            <span>Line height</span>
-            <input type="number" step={0.05} min={1} max={2} value={draft.lineHeight} onChange={(e) => S({ lineHeight: Number(e.target.value) || 1.15 })} />
-          </label>
         </div>
-        <Check k="gpu" label="GPU-accelerated rendering (WebGL)" />
         <Check k="copyOnSelect" label="Copy on select" />
-        <Check k="shiftEnterNewline" label="Shift+Enter inserts a newline in Claude" />
-        <label className="field small">
-          <span>Lines of scrollback restored on reattach</span>
-          <input type="number" min={200} max={20000} step={100} value={draft.snapshotLines} onChange={(e) => S({ snapshotLines: Number(e.target.value) || 3000 })} />
-        </label>
-
-        <h3>Presets</h3>
-        <p className="muted small">
-          JSON list of presets for the New menu. Each: {'{ "id", "name", "kind": "claude" | "shell", "launch": { model, permissionMode, effort, extraArgs, worktree, initialPrompt, continueLast, shell } }'}
-        </p>
-        <textarea className="mono" rows={8} value={presetsText} onChange={(e) => (setPresetsText(e.target.value), setPresetErr(''))} spellCheck={false} />
-        {presetErr && <small className="err">{presetErr}</small>}
 
         {daemon && (
           <p className="muted small about">
