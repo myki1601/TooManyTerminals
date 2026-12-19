@@ -1914,3 +1914,44 @@ input.invalid {
   border-radius: 3px;
   background: var(--text);
 }
+
+/* ---------------------------------------------------------------- tooltips + restart banner */
+.tip {
+  position: fixed;
+  z-index: 3000;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 7px 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--border-2);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  color: var(--text);
+  font: 12px/1.45 var(--font-ui);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.restart-banner {
+  position: fixed;
+  top: 42px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 40px);
+  padding: 7px 8px 7px 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border-2);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  z-index: 1150;
+}
+.restart-banner b {
+  color: var(--strong);
+  font-weight: 600;
+}
+.restart-banner .btn {
+  border-radius: 5px;
+}

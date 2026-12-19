@@ -65,13 +65,13 @@ export function Notepad() {
       <div className="np-head">
         <span className="section-label">Notepad</span>
         {session && (
-          <span className="np-session" title={`Notes for “${session.name}”`}>
+          <span className="np-session" data-tip={`Notes for “${session.name}”`}>
             {session.name}
           </span>
         )}
         <span className="np-count">{session ? open.length + unassigned.filter((n) => !n.sentAt).length || '' : ''}</span>
         <span className="spacer" />
-        <button className="btn ghost icon-only tiny" title="Close this session's notepad (Ctrl+Shift+J)" onClick={() => toggleNotepad(false)}>
+        <button className="btn ghost icon-only tiny" data-tip="Close this session's notepad (Ctrl+Shift+J)" onClick={() => toggleNotepad(false)}>
           <IconClose size={12} />
         </button>
       </div>
@@ -90,7 +90,7 @@ export function Notepad() {
             )}
             {open.map(item)}
             {unassigned.length > 0 && (
-              <div className="np-divider muted small" title="Notes from before each session had its own notepad. Sending one moves it to that session.">
+              <div className="np-divider muted small" data-tip="Notes from before each session had its own notepad. Sending one moves it to that session.">
                 Unassigned
               </div>
             )}
@@ -100,7 +100,7 @@ export function Notepad() {
                 <div
                   className="np-sent-bar"
                   role="button"
-                  title={sentOpen ? 'Hide sent notes' : 'Show sent notes'}
+                  data-tip={sentOpen ? 'Hide sent notes' : 'Show sent notes'}
                   onClick={() => {
                     setSentOpen(!sentOpen);
                     if (!sentOpen) setTimeout(() => sentRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 0);
@@ -117,7 +117,7 @@ export function Notepad() {
                         e.stopPropagation();
                         clearSentNotes(session.id);
                       }}
-                      title="Delete this session's notes that you've already sent"
+                      data-tip="Delete this session's notes that you've already sent"
                     >
                       Clear
                     </button>
@@ -214,18 +214,18 @@ function NoteItem({ n, target, now, autoFocus, onLeave }: { n: Note; target?: Se
           {refining ? 'Refining…' : n.sentAt ? `sent to ${n.sentTo ?? 'session'} · ${rel(n.sentAt, now)}` : rel(n.createdAt, now)}
         </span>
         {undo && !refining && (
-          <button className="btn ghost tiny np-undo" title="Put back the text from before Refine (Ctrl+Z)" onClick={undoRefine}>
+          <button className="btn ghost tiny np-undo" data-tip="Put back the text from before Refine (Ctrl+Z)" onClick={undoRefine}>
             Undo
           </button>
         )}
         <span className="spacer" />
-        <button className="btn ghost icon-only tiny np-del" title="Delete note" onClick={() => deleteNote(n.id)}>
+        <button className="btn ghost icon-only tiny np-del" data-tip="Delete note" onClick={() => deleteNote(n.id)}>
           <IconTrash size={12} />
         </button>
         <button
           className="btn tiny np-btn"
           disabled={empty || refining}
-          title="Rewrite this into a clear prompt with Claude Haiku"
+          data-tip="Rewrite this into a clear prompt with Claude Haiku"
           onClick={refine}
         >
           <IconSparkle size={11} /> {refining ? 'Refining' : 'Refine'}
@@ -233,7 +233,7 @@ function NoteItem({ n, target, now, autoFocus, onLeave }: { n: Note; target?: Se
         <button
           className={`btn tiny np-btn ${live && (target!.status === 'working' || target!.status === 'needs-input') ? 'np-busy' : ''}`}
           disabled={!canSend}
-          title={
+          data-tip={
             !target
               ? 'Focus a Claude session first'
               : !live

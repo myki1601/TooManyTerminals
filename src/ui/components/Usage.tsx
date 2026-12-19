@@ -94,6 +94,7 @@ export function ContextBar({ s }: { s: SessionInfo }) {
   return (
     <div
       className="ctx-bar"
+      data-notip
       onMouseEnter={(e) => {
         const r = e.currentTarget.getBoundingClientRect();
         setPos({ x: r.left - 8, y: r.top + r.height / 2 });
@@ -124,13 +125,13 @@ function Quota({ label, w, now }: { label: string; w?: LimitWindow; now: number 
   if (!w) return null;
   if (w.resetsAt <= now)
     return (
-      <span className="sbar-item" title={`The ${label.toLowerCase()} window reset at ${resetText(w.resetsAt, now)}; it updates after the next reply.`}>
+      <span className="sbar-item" data-tip={`The ${label.toLowerCase()} window reset at ${resetText(w.resetsAt, now)}; it updates after the next reply.`}>
         <span className="sbar-label">{label}</span>
         <span className="muted">reset</span>
       </span>
     );
   return (
-    <span className="sbar-item" title={`${label}: ${w.pct.toFixed(1)}% used · resets ${resetText(w.resetsAt, now)} (in ${untilText(w.resetsAt, now)})`}>
+    <span className="sbar-item" data-tip={`${label}: ${w.pct.toFixed(1)}% used · resets ${resetText(w.resetsAt, now)} (in ${untilText(w.resetsAt, now)})`}>
       <span className="sbar-label">{label}</span>
       <Meter p={w.pct} />
       <b className={level(w.pct)}>{Math.round(w.pct)}%</b>
@@ -176,7 +177,7 @@ export function StatusBar() {
           <Quota label="Weekly" w={limits.sevenDay} now={now} />
         </>
       ) : (
-        <span className="sbar-item muted" title="Claude Code reports plan quotas to Pro, Max and Ultra subscribers after a reply.">
+        <span className="sbar-item muted" data-tip="Claude Code reports plan quotas to Pro, Max and Ultra subscribers after a reply.">
           plan quotas appear after a reply
         </span>
       )}

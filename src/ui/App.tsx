@@ -2,13 +2,14 @@ import { useEffect } from 'react';
 import { useStore, focusedSessionId, setPrefs, showSession, attentionList, isNotepadOpen, type Prefs } from './store';
 import { handleGlobalKey, runCommand } from './commands';
 import { StatusBar } from './components/Usage';
+import { Tooltips } from './components/Tooltip';
 import { api } from './api';
 import { bridge } from './bridge';
 import { Sidebar } from './components/Sidebar';
 import { TopBar, WorkspaceView } from './components/Workspace';
 import { Dialogs } from './components/Dialogs';
 import { Palette } from './components/Palette';
-import { ContextMenu, Toasts, ConnectionBanner } from './components/Common';
+import { ContextMenu, Toasts, ConnectionBanner, RestartBanner } from './components/Common';
 import { Notepad } from './components/Notepad';
 
 /** Vertical drag handle; `width` maps the pointer x to the new panel width. */
@@ -157,6 +158,8 @@ export function App() {
       <ContextMenu />
       <Toasts />
       <ConnectionBanner />
+      <RestartBanner />
+      <Tooltips />
     </div>
   );
 }

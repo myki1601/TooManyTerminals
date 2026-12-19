@@ -87,7 +87,7 @@ function Chip({ filter, label, count, cls }: { filter: StatusFilter; label: stri
     <button
       className={`chip ${cls} ${cur === filter ? 'on' : ''} ${count ? '' : 'zero'}`}
       onClick={() => useStore.setState({ statusFilter: cur === filter ? 'all' : filter })}
-      title={`Show only: ${label}`}
+      data-tip={`Show only: ${label}`}
     >
       <span className="chip-n">{count}</span> {label}
     </button>
@@ -150,18 +150,18 @@ export function Sidebar() {
         <button
           className="btn ghost small icon-only"
           onClick={() => useStore.setState({ dialog: { type: 'import' } })}
-          title="Import past Claude sessions (Ctrl+Shift+H)"
+          data-tip="Import past Claude sessions (Ctrl+Shift+H)"
         >
           <IconImport size={14} />
         </button>
         <button
           className="btn ghost small icon-only"
           onClick={() => useStore.setState({ renamingGroup: createGroup() })}
-          title="New group: file sessions into your own folders"
+          data-tip="New group: file sessions into your own folders"
         >
           <IconFolder size={14} />
         </button>
-        <button className="btn ghost small icon-only" onClick={openNew} title="New session (Ctrl+Shift+T)">
+        <button className="btn ghost small icon-only" onClick={openNew} data-tip="New session (Ctrl+Shift+T)">
           <IconPlus size={15} />
         </button>
       </div>
@@ -181,7 +181,7 @@ export function Sidebar() {
             if (e.key === 'Enter' && list[0]) showSession(list[0].id);
           }}
         />
-        <button className="btn ghost small" onClick={viewMenu} title="Sort & group">
+        <button className="btn ghost small" onClick={viewMenu} data-tip="Sort & group">
           Sort
         </button>
       </div>
@@ -232,10 +232,10 @@ export function Sidebar() {
         </span>
         <span className="spacer" />
         <span className="muted small">{layout.workspaces.length > 1 ? `${layout.workspaces.length} workspaces` : ''}</span>
-        <button className="btn ghost icon-only" title="Keyboard shortcuts (F1)" onClick={() => useStore.setState({ dialog: { type: 'help' } })}>
+        <button className="btn ghost icon-only" data-tip="Keyboard shortcuts (F1)" onClick={() => useStore.setState({ dialog: { type: 'help' } })}>
           <IconKeyboard />
         </button>
-        <button className="btn ghost icon-only" title="Settings (Ctrl+,)" onClick={() => useStore.setState({ dialog: { type: 'settings' } })}>
+        <button className="btn ghost icon-only" data-tip="Settings (Ctrl+,)" onClick={() => useStore.setState({ dialog: { type: 'settings' } })}>
           <IconGear />
         </button>
       </div>
@@ -312,7 +312,7 @@ function GroupSection({ g, index, count, members, open, children }: {
         onClick={() => !renaming && toggleGroupCollapsed(g.id)}
         onDoubleClick={() => !isDefault && useStore.setState({ renamingGroup: g.id })}
         onContextMenu={menu}
-        title={isDefault ? 'New sessions land here. Drag sessions onto a group to file them.' : 'Click to collapse · double-click to rename · right-click for more'}
+        data-tip={isDefault ? 'New sessions land here. Drag sessions onto a group to file them.' : 'Click to collapse · double-click to rename · right-click for more'}
       >
         <IconChevron size={11} className={`sbg-chev ${open ? '' : 'closed'}`} />
         {renaming ? (
@@ -334,8 +334,8 @@ function GroupSection({ g, index, count, members, open, children }: {
         )}
         <span className="sbg-count">{members.length}</span>
         <span className="spacer" />
-        {!open && needs > 0 && <span className="sbg-flag c-input" title={`${needs} need you`}>{needs}</span>}
-        {!open && working > 0 && <span className="sbg-flag c-working" title={`${working} working`}>{working}</span>}
+        {!open && needs > 0 && <span className="sbg-flag c-input" data-tip={`${needs} need you`}>{needs}</span>}
+        {!open && working > 0 && <span className="sbg-flag c-working" data-tip={`${working} working`}>{working}</span>}
       </div>
       {open && (members.length ? children : <div className="sbg-empty">{isDefault ? 'New sessions land here.' : 'Drag sessions here.'}</div>)}
     </div>
@@ -379,7 +379,7 @@ function SessionCard({ s, index, now, focused }: { s: SessionInfo; index: number
       className={`card st-${s.status} ${focused ? 'focused' : ''} ${inActive ? 'visible' : ''}`}
       style={s.color ? ({ '--tag': s.color } as React.CSSProperties) : undefined}
       draggable={!renaming}
-      title={tooltip}
+      data-tip={tooltip}
       onDragStart={(e) => {
         e.dataTransfer.setData('application/x-tmt-session', s.id);
         e.dataTransfer.setData('text/plain', s.name);

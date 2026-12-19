@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { SessionInfo, SessionStatus } from '../../shared/types';
-import { useStore, type MenuItem } from '../store';
+import { useStore, confirmAction, type MenuItem } from '../store';
 import { api } from '../api';
 import { bridge } from '../bridge';
 
@@ -17,7 +17,7 @@ export const STATUS_LABEL: Record<SessionStatus, string> = {
 export const COLORS = ['#e5484d', '#f08c3a', '#f5d90a', '#46a758', '#3e9bff', '#8e4ec6', '#e93d82'];
 
 export function StatusIcon({ status, size = 14 }: { status: SessionStatus; size?: number }) {
-  return <span className={`status-icon st-${status}`} style={{ width: size, height: size }} title={STATUS_LABEL[status]} />;
+  return <span className={`status-icon st-${status}`} style={{ width: size, height: size }} data-tip={STATUS_LABEL[status]} />;
 }
 
 export function useNow(ms = 15000) {
@@ -106,7 +106,7 @@ export function ContextMenu() {
           <div key={i} className="ctx-sep" />
         ) : it.colors ? (
           <div key={i} className="ctx-colors">
-            <button className={`swatch none ${!it.colors.current ? 'on' : ''}`} title="No color" onClick={() => (useStore.setState({ menu: null }), it.colors!.onPick(undefined))} />
+            <button className={`swatch none ${!it.colors.current ? 'on' : ''}`} data-tip="No color" onClick={() => (useStore.setState({ menu: null }), it.colors!.onPick(undefined))} />
             {COLORS.map((c) => (
               <button
                 key={c}
@@ -136,6 +136,42 @@ export function Toasts() {
           {t.msg}
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Restarts the daemon, asking first if that would interrupt Claude mid-task. */
+export function restartDaemonSafely() {
+  if (!bridge) return;
+  const busy = Object.values(useStore.getState().sessions).filter((s) => s.status === 'working' || s.status === 'needs-input');
+  if (!busy.length) return bridge.restartDaemon();
+  confirmAction(
+    'Restart the background process?',
+    `${busy.map((s) => `“${s.name}”`).join(', ')} ${busy.length === 1 ? 'is' : 'are'} in the middle of something. Restarting stops ${busy.length === 1 ? 'it' : 'them'}; every Claude session then resumes its conversation, but the step in progress is cut short.`,
+    'Restart now',
+    () => bridge!.restartDaemon(),
+    false
+  );
+}
+
+/** Shown when the daemon is running older code than the app was built with. */
+export function RestartBanner() {
+  const build = useStore((s) => (s.connected ? s.daemon?.build ?? '' : null));
+  const [later, setLater] = useState(false);
+  if (build === null || build === __DAEMON_BUILD__ || later) return null;
+  return (
+    <div className="restart-banner">
+      <span>
+        <b>TooManyTerminals was updated.</b> Restart its background process to finish; your sessions resume where they left off.
+      </span>
+      {bridge && (
+        <button className="btn small primary" onClick={restartDaemonSafely}>
+          Restart now
+        </button>
+      )}
+      <button className="btn small ghost" onClick={() => setLater(true)}>
+        Later
+      </button>
     </div>
   );
 }

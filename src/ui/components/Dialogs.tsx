@@ -173,7 +173,7 @@ function NewSessionDialog({ d, onClose }: { d: Extract<Dialog, { type: 'new' }>;
               placeholder="C:\\path\\to\\project"
             />
             {bridge && (
-              <button type="button" className="btn" onClick={pick} title="Browse…">
+              <button type="button" className="btn" onClick={pick} data-tip="Browse…">
                 <IconFolder size={14} />
               </button>
             )}
@@ -302,7 +302,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
             </div>
             <div className="imp-list">
               {shown.map((p) => (
-                <label key={p.id} className={`imp-row ${sel.has(p.id) ? 'on' : ''}`} title={`${p.firstPrompt}\n\nLast: ${p.lastPrompt}`}>
+                <label key={p.id} className={`imp-row ${sel.has(p.id) ? 'on' : ''}`} data-tip={`${p.firstPrompt}\n\nLast: ${p.lastPrompt}`}>
                   <input type="checkbox" checked={sel.has(p.id)} onChange={() => toggle(p.id)} />
                   <div className="imp-main">
                     <div className="imp-top">
