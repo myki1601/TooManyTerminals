@@ -1,0 +1,535 @@
+import { create } from 'zustand';
+import * as L from '../shared/layout';
+import { defaultSettings } from '../shared/defaults';
+import type {
+  CreateSessionOpts,
+  DaemonInfo,
+  DropZone,
+  LayoutState,
+  Placement,
+  SessionInfo,
+  SessionKind,
+  SessionStatus,
+  Settings,
+  Workspace,
+} from '../shared/types';
+import { api } from './api';
+
+export type Dialog =
+  | { type: 'new'; paneId?: string; placement?: Placement; kind?: SessionKind; cwd?: string; preset?: string }
+  | { type: 'settings' }
+  | { type: 'help' }
+  | { type: 'confirm'; title: string; body: string; confirmLabel: string; danger?: boolean; onConfirm: () => void }
+  | null;
+
+export interface DragItem {
+  sessionId: string;
+  fromPaneId?: string;
+}
+
+export interface MenuItem {
+  label?: string;
+  hint?: string;
+  onClick?: () => void;
+  danger?: boolean;
+  disabled?: boolean;
+  separator?: boolean;
+  colors?: { current?: string; onPick: (c: string | undefined) => void };
+}
+
+export interface Toast {
+  id: number;
+  msg: string;
+  level: 'info' | 'error';
+}
+
+export type StatusFilter = 'all' | 'needs-input' | 'working' | 'done';
+export type SortMode = 'created' | 'status' | 'name' | 'recent';
+export type GroupMode = 'none' | 'project' | 'status';
+
+export interface Prefs {
+  sidebarWidth: number;
+  sidebarVisible: boolean;
+  sort: SortMode;
+  group: GroupMode;
+}
+
+export interface State {
+  connected: boolean;
+  everConnected: boolean;
+  daemon: DaemonInfo | null;
+  sessions: Record<string, SessionInfo>;
+  layout: LayoutState;
+  settings: Settings;
+  prefs: Prefs;
+  dialog: Dialog;
+  palette: boolean;
+  menu: { x: number; y: number; items: MenuItem[] } | null;
+  dragging: DragItem | null;
+  filter: string;
+  statusFilter: StatusFilter;
+  searchPane: string | null;
+  renaming: string | null;
+  toasts: Toast[];
+}
+
+const PREFS_KEY = 'tmt.prefs';
+const loadPrefs = (): Prefs => {
+  const d: Prefs = { sidebarWidth: 340, sidebarVisible: true, sort: 'created', group: 'none' };
+  try {
+    return { ...d, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') };
+  } catch {
+    return d;
+  }
+};
+
+export const useStore = create<State>(() => ({
+  connected: false,
+  everConnected: false,
+  daemon: null,
+  sessions: {},
+  layout: L.defaultLayout(),
+  settings: defaultSettings(),
+  prefs: loadPrefs(),
+  dialog: null,
+  palette: false,
+  menu: null,
+  dragging: null,
+  filter: '',
+  statusFilter: 'all',
+  searchPane: null,
+  renaming: null,
+  toasts: [],
+}));
+
+const get = useStore.getState;
+const set = useStore.setState;
+
+// ---------------- prefs / toasts ----------------
+
+export function setPrefs(p: Partial<Prefs>) {
+  const prefs = { ...get().prefs, ...p };
+  set({ prefs });
+  localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+}
+
+let toastSeq = 0;
+export function toast(msg: string, level: 'info' | 'error' = 'info') {
+  const id = ++toastSeq;
+  set({ toasts: [...get().toasts, { id, msg, level }].slice(-4) });
+  setTimeout(() => set({ toasts: get().toasts.filter((t) => t.id !== id) }), level === 'error' ? 7000 : 3500);
+}
+
+export function openMenu(x: number, y: number, items: MenuItem[]) {
+  set({ menu: { x, y, items } });
+}
+
+export function confirmAction(title: string, body: string, confirmLabel: string, onConfirm: () => void, danger = true) {
+  set({ dialog: { type: 'confirm', title, body, confirmLabel, danger, onConfirm } });
+}
+
+// ---------------- layout ----------------
+
+export function activeWs(s: State = get()): Workspace {
+  return s.layout.workspaces.find((w) => w.id === s.layout.activeId) ?? s.layout.workspaces[0];
+}
+
+let pushTimer: ReturnType<typeof setTimeout> | null = null;
+function pushLayout() {
+  if (pushTimer) clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => {
+    pushTimer = null;
+    api.send({ t: 'layout', layout: get().layout });
+  }, 120);
+}
+
+export function setLayout(layout: LayoutState, push = true) {
+  set({ layout });
+  if (push) pushLayout();
+}
+
+export function updateWs(fn: (ws: Workspace) => Workspace, wsId?: string) {
+  const s = get();
+  const id = wsId ?? s.layout.activeId;
+  setLayout({ ...s.layout, workspaces: s.layout.workspaces.map((w) => (w.id === id ? fixWs(fn(w)) : w)) });
+}
+
+function fixWs(ws: Workspace): Workspace {
+  const ls = L.leaves(ws.root);
+  return {
+    ...ws,
+    focusedPaneId: ls.some((l) => l.id === ws.focusedPaneId) ? ws.focusedPaneId : ls[0]?.id ?? null,
+    zoomedPaneId: ls.some((l) => l.id === ws.zoomedPaneId) ? ws.zoomedPaneId : null,
+  };
+}
+
+export function focusPane(paneId: string) {
+  if (activeWs().focusedPaneId === paneId) return;
+  updateWs((w) => ({ ...w, focusedPaneId: paneId }));
+}
+
+export function focusedSessionId(s: State = get()): string | null {
+  const ws = activeWs(s);
+  const id = L.findLeaf(ws.root, ws.focusedPaneId)?.sessionId ?? null;
+  return id && s.sessions[id] ? id : null;
+}
+
+export function focusedSession(s: State = get()): SessionInfo | null {
+  const id = focusedSessionId(s);
+  return id ? s.sessions[id] : null;
+}
+
+/** Workspace name where a session is visible (first match). */
+export function sessionLocation(sid: string, s: State = get()): { ws: Workspace; paneId: string } | null {
+  for (const ws of s.layout.workspaces) {
+    const l = L.findLeafBySession(ws.root, sid);
+    if (l) return { ws, paneId: l.id };
+  }
+  return null;
+}
+
+export function placeSession(sid: string, placement: Placement, paneId?: string) {
+  if (placement === 'background') return;
+  const ws = activeWs();
+  const targetId = paneId ?? ws.focusedPaneId ?? L.leaves(ws.root)[0].id;
+  const target = L.findLeaf(ws.root, targetId);
+  const zone: DropZone = placement === 'right' && target?.sessionId ? 'right' : placement === 'down' && target?.sessionId ? 'bottom' : 'center';
+  updateWs((w) => L.dropSession(w, targetId, zone, sid));
+}
+
+/** Bring a session into view: focus it if visible, else switch workspace, else put it in the focused pane. */
+export function showSession(sid: string) {
+  const s = get();
+  if (!s.sessions[sid]) return;
+  const ws = activeWs(s);
+  const here = L.findLeafBySession(ws.root, sid);
+  if (here) {
+    updateWs((w) => ({ ...w, focusedPaneId: here.id, zoomedPaneId: w.zoomedPaneId ? here.id : null }));
+    return;
+  }
+  const other = s.layout.workspaces.find((w) => L.findLeafBySession(w.root, sid));
+  if (other) {
+    const l = L.findLeafBySession(other.root, sid)!;
+    setLayout({
+      ...s.layout,
+      activeId: other.id,
+      workspaces: s.layout.workspaces.map((w) => (w.id === other.id ? { ...w, focusedPaneId: l.id } : w)),
+    });
+    return;
+  }
+  const focused = L.findLeaf(ws.root, ws.focusedPaneId);
+  const empty = focused && !focused.sessionId ? focused : L.leaves(ws.root).find((l) => !l.sessionId);
+  const target = empty ?? focused ?? L.leaves(ws.root)[0];
+  updateWs((w) => ({ ...L.dropSession(w, target.id, 'center', sid), zoomedPaneId: w.zoomedPaneId ? target.id : null }));
+}
+
+export function closePane(paneId?: string) {
+  const ws = activeWs();
+  const id = paneId ?? ws.focusedPaneId;
+  if (!id) return;
+  updateWs((w) => {
+    const ls = L.leaves(w.root);
+    const idx = ls.findIndex((l) => l.id === id);
+    const root = L.removeLeaf(w.root, id);
+    const nls = L.leaves(root);
+    const focus = nls.find((l) => l.id === w.focusedPaneId && l.id !== id) ?? nls[Math.max(0, Math.min(idx, nls.length - 1))];
+    return { ...w, root, focusedPaneId: focus?.id ?? null, zoomedPaneId: null };
+  });
+}
+
+export function splitPane(zone: Exclude<DropZone, 'center'>, paneId?: string) {
+  const ws = activeWs();
+  const id = paneId ?? ws.focusedPaneId;
+  if (!id) return;
+  const nl = L.leaf();
+  updateWs((w) => ({ ...w, root: L.splitLeaf(w.root, id, zone, nl), focusedPaneId: nl.id, zoomedPaneId: null }));
+}
+
+export function toggleZoom(paneId?: string) {
+  updateWs((w) => {
+    const id = paneId ?? w.focusedPaneId;
+    return { ...w, zoomedPaneId: w.zoomedPaneId ? null : id, focusedPaneId: id };
+  });
+}
+
+export function equalizePanes() {
+  updateWs((w) => ({ ...w, root: L.equalize(w.root) }));
+}
+
+export function setSplitSizes(splitId: string, sizes: number[], push: boolean) {
+  const s = get();
+  const layout = {
+    ...s.layout,
+    workspaces: s.layout.workspaces.map((w) => (w.id === s.layout.activeId ? { ...w, root: L.setSizes(w.root, splitId, sizes) } : w)),
+  };
+  setLayout(layout, push);
+}
+
+export function dropOnPane(paneId: string, zone: DropZone, item: DragItem) {
+  updateWs((w) => L.dropSession(w, paneId, zone, item.sessionId));
+}
+
+export function swapPaneSessions(a: string, b: string) {
+  updateWs((w) => {
+    const la = L.findLeaf(w.root, a);
+    const lb = L.findLeaf(w.root, b);
+    if (!la || !lb) return w;
+    let root = L.setLeafSession(w.root, a, lb.sessionId);
+    root = L.setLeafSession(root, b, la.sessionId);
+    return { ...w, root, focusedPaneId: b };
+  });
+}
+
+/** Focus the neighbouring pane in a direction, using on-screen geometry. */
+export function focusDirection(dir: 'Left' | 'Right' | 'Up' | 'Down') {
+  const ws = activeWs();
+  const cur = document.querySelector<HTMLElement>(`[data-pane-id="${ws.focusedPaneId}"]`);
+  if (!cur) return;
+  const r = cur.getBoundingClientRect();
+  const cx = r.left + r.width / 2;
+  const cy = r.top + r.height / 2;
+  let best: { id: string; score: number } | null = null;
+  document.querySelectorAll<HTMLElement>('[data-pane-id]').forEach((el) => {
+    const id = el.dataset.paneId!;
+    if (id === ws.focusedPaneId) return;
+    const o = el.getBoundingClientRect();
+    const ox = o.left + o.width / 2;
+    const oy = o.top + o.height / 2;
+    const dx = ox - cx;
+    const dy = oy - cy;
+    const ok =
+      (dir === 'Left' && o.right <= r.left + 2) ||
+      (dir === 'Right' && o.left >= r.right - 2) ||
+      (dir === 'Up' && o.bottom <= r.top + 2) ||
+      (dir === 'Down' && o.top >= r.bottom - 2);
+    if (!ok) return;
+    const primary = dir === 'Left' || dir === 'Right' ? Math.abs(dx) : Math.abs(dy);
+    const secondary = dir === 'Left' || dir === 'Right' ? Math.abs(dy) : Math.abs(dx);
+    const score = primary + secondary * 2;
+    if (!best || score < best.score) best = { id, score };
+  });
+  if (best) focusPane((best as { id: string }).id);
+}
+
+// ---------------- workspaces ----------------
+
+export function addWorkspace(name?: string) {
+  const s = get();
+  const w = L.newWorkspace(name || `Workspace ${s.layout.workspaces.length + 1}`);
+  setLayout({ workspaces: [...s.layout.workspaces, w], activeId: w.id });
+}
+
+export function renameWorkspace(id: string, name: string) {
+  if (!name.trim()) return;
+  updateWs((w) => ({ ...w, name: name.trim() }), id);
+}
+
+export function closeWorkspace(id: string) {
+  const s = get();
+  if (s.layout.workspaces.length <= 1) return;
+  const idx = s.layout.workspaces.findIndex((w) => w.id === id);
+  const workspaces = s.layout.workspaces.filter((w) => w.id !== id);
+  const activeId = s.layout.activeId === id ? workspaces[Math.max(0, idx - 1)].id : s.layout.activeId;
+  setLayout({ workspaces, activeId });
+}
+
+export function switchWorkspace(target: string | number) {
+  const s = get();
+  const ws = s.layout.workspaces;
+  let id: string;
+  if (typeof target === 'number') {
+    const idx = ws.findIndex((w) => w.id === s.layout.activeId);
+    id = ws[(idx + target + ws.length) % ws.length].id;
+  } else id = target;
+  if (id !== s.layout.activeId) setLayout({ ...s.layout, activeId: id });
+}
+
+export function moveWorkspace(id: string, delta: number) {
+  const s = get();
+  const ws = [...s.layout.workspaces];
+  const i = ws.findIndex((w) => w.id === id);
+  const j = i + delta;
+  if (i < 0 || j < 0 || j >= ws.length) return;
+  [ws[i], ws[j]] = [ws[j], ws[i]];
+  setLayout({ ...s.layout, workspaces: ws });
+}
+
+/** Move/copy a session into another workspace (drop on a workspace tab). */
+export function sendToWorkspace(sid: string, wsId: string, fromPaneId?: string) {
+  const s = get();
+  let workspaces = s.layout.workspaces;
+  if (fromPaneId) {
+    workspaces = workspaces.map((w) => (w.id === s.layout.activeId ? fixWs({ ...w, root: L.removeLeaf(w.root, fromPaneId) }) : w));
+  }
+  workspaces = workspaces.map((w) => {
+    if (w.id !== wsId) return w;
+    if (L.findLeafBySession(w.root, sid)) return w;
+    const focused = L.findLeaf(w.root, w.focusedPaneId) ?? L.leaves(w.root)[0];
+    return fixWs(L.dropSession(w, focused.id, focused.sessionId ? 'right' : 'center', sid));
+  });
+  setLayout({ workspaces, activeId: wsId });
+}
+
+// ---------------- sessions ----------------
+
+export async function createSession(opts: CreateSessionOpts, placement: Placement, paneId?: string) {
+  const info = await api.req<SessionInfo>('create', opts);
+  set({ sessions: { ...get().sessions, [info.id]: info } });
+  placeSession(info.id, placement, paneId);
+  return info;
+}
+
+export function defaultCwd(): string {
+  const s = get();
+  return focusedSession(s)?.cwd || s.settings.defaultCwd || s.settings.recentDirs[0] || s.daemon?.home || '';
+}
+
+/** New Claude session in the focused session's folder, no dialog. */
+export async function quickSession(placement: Placement = 'right', kind: SessionKind = 'claude') {
+  try {
+    await createSession({ kind, cwd: defaultCwd() }, placement);
+  } catch (e: any) {
+    toast(e.message || String(e), 'error');
+  }
+}
+
+export async function sessionOp(op: string, args: any) {
+  try {
+    return await api.req(op, args);
+  } catch (e: any) {
+    toast(e.message || String(e), 'error');
+  }
+}
+
+export function renameSession(id: string, name: string) {
+  if (!name.trim()) return;
+  const s = get().sessions[id];
+  if (s) set({ sessions: { ...get().sessions, [id]: { ...s, name: name.trim() } } });
+  sessionOp('update', { id, patch: { name } });
+}
+
+const isRunning = (st: SessionStatus) => st !== 'exited' && st !== 'dead';
+
+export function killSession(id: string) {
+  const s = get().sessions[id];
+  if (!s) return;
+  const go = () => sessionOp('kill', { id });
+  if (s.status === 'working' || s.status === 'needs-input') confirmAction(`Stop “${s.name}”?`, 'Claude is in the middle of a task. The conversation is kept and can be resumed.', 'Stop process', go);
+  else go();
+}
+
+export async function restartSession(id: string, fresh = false) {
+  const s = get().sessions[id];
+  if (!s) return;
+  if (isRunning(s.status)) {
+    await sessionOp('kill', { id });
+    const t0 = Date.now();
+    while (Date.now() - t0 < 6000) {
+      await new Promise((r) => setTimeout(r, 150));
+      const cur = get().sessions[id];
+      if (!cur || !isRunning(cur.status)) break;
+    }
+  }
+  await sessionOp('revive', { id, fresh });
+}
+
+export function removeSession(id: string) {
+  const s = get().sessions[id];
+  if (!s) return;
+  const go = () => sessionOp('remove', { id });
+  if (isRunning(s.status))
+    confirmAction(
+      `Remove “${s.name}”?`,
+      s.kind === 'claude'
+        ? 'The process will be stopped and removed from TooManyTerminals. The conversation stays in Claude Code history (claude --resume).'
+        : 'The shell will be terminated.',
+      'Remove',
+      go
+    );
+  else go();
+}
+
+export function updateSession(id: string, patch: Partial<SessionInfo>) {
+  const s = get().sessions[id];
+  if (s) set({ sessions: { ...get().sessions, [id]: { ...s, ...patch } } });
+  sessionOp('update', { id, patch });
+}
+
+export function updateSettings(patch: Partial<Settings>) {
+  set({ settings: { ...get().settings, ...patch } });
+  api.req('setSettings', { patch }).catch((e) => toast(String(e.message || e), 'error'));
+}
+
+// ---------------- ordering / attention ----------------
+
+export const STATUS_RANK: Record<SessionStatus, number> = {
+  'needs-input': 0,
+  done: 1,
+  working: 2,
+  starting: 3,
+  idle: 4,
+  dead: 5,
+  exited: 6,
+};
+
+export const projectOf = (s: SessionInfo) => s.cwd.split(/[\\/]/).filter(Boolean).pop() || s.cwd;
+
+export function orderedSessions(s: State): SessionInfo[] {
+  let list = Object.values(s.sessions);
+  const q = s.filter.trim().toLowerCase();
+  if (q)
+    list = list.filter((x) =>
+      [x.name, x.cwd, x.gitBranch, x.lastPrompt, x.title, x.activity].some((v) => v && v.toLowerCase().includes(q))
+    );
+  if (s.statusFilter !== 'all') list = list.filter((x) => x.status === s.statusFilter);
+  const { sort, group } = s.prefs;
+  const cmp = (a: SessionInfo, b: SessionInfo) => {
+    if (sort === 'status') return STATUS_RANK[a.status] - STATUS_RANK[b.status] || a.createdAt - b.createdAt;
+    if (sort === 'name') return a.name.localeCompare(b.name);
+    if (sort === 'recent') return b.lastActiveAt - a.lastActiveAt;
+    return a.createdAt - b.createdAt;
+  };
+  list.sort((a, b) => {
+    if (group === 'project') {
+      const g = projectOf(a).localeCompare(projectOf(b));
+      if (g) return g;
+    } else if (group === 'status') {
+      const g = STATUS_RANK[a.status] - STATUS_RANK[b.status];
+      if (g) return g;
+    }
+    return Number(!!b.pinned) - Number(!!a.pinned) || cmp(a, b);
+  });
+  return list;
+}
+
+export function attentionList(s: State = get()) {
+  return Object.values(s.sessions)
+    .filter((x) => x.status === 'needs-input' || x.status === 'done')
+    .sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || a.statusSince - b.statusSince);
+}
+
+export function nextAttention() {
+  const list = attentionList();
+  if (!list.length) {
+    toast('Nothing needs your attention 🎉');
+    return;
+  }
+  const cur = focusedSessionId();
+  const idx = list.findIndex((x) => x.id === cur);
+  const next = list[(idx + 1) % list.length];
+  showSession(next.id);
+}
+
+export function jumpToIndex(n: number) {
+  const list = orderedSessions({ ...get(), filter: '', statusFilter: 'all' });
+  const s = list[n];
+  if (s) showSession(s.id);
+}
+
+export function cycleSession(delta: number) {
+  const list = orderedSessions({ ...get(), filter: '', statusFilter: 'all' });
+  if (!list.length) return;
+  const cur = focusedSessionId();
+  const idx = list.findIndex((x) => x.id === cur);
+  showSession(list[(idx + delta + list.length) % list.length].id);
+}

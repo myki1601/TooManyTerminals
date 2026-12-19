@@ -1,0 +1,161 @@
+// Types shared between the daemon, the Electron shell and the UI.
+
+export type SessionStatus =
+  | 'starting' // process spawned, Claude not ready yet
+  | 'idle' // waiting for a prompt (seen by you)
+  | 'working' // Claude is thinking / running tools
+  | 'needs-input' // permission prompt, question, plan approval...
+  | 'done' // finished a turn and you haven't looked yet
+  | 'exited' // process exited
+  | 'dead'; // process gone because the daemon restarted — revivable
+
+export type SessionKind = 'claude' | 'shell';
+
+export type PermissionMode = '' | 'default' | 'manual' | 'acceptEdits' | 'plan' | 'auto' | 'bypassPermissions' | 'dontAsk';
+
+export interface LaunchOptions {
+  model?: string;
+  permissionMode?: PermissionMode;
+  effort?: string;
+  extraArgs?: string;
+  /** undefined = no worktree, '' = auto-named worktree, 'name' = named worktree */
+  worktree?: string;
+  initialPrompt?: string;
+  continueLast?: boolean;
+  resumeId?: string;
+  shell?: string;
+  claudeName?: string;
+}
+
+export interface SessionInfo {
+  id: string;
+  name: string;
+  kind: SessionKind;
+  cwd: string;
+  launch: LaunchOptions;
+  claudeSessionId?: string;
+  hasConversation: boolean;
+  status: SessionStatus;
+  statusSince: number;
+  /** Why it needs input: permission | question | plan | other */
+  inputReason?: string;
+  lastPrompt?: string;
+  lastMessage?: string;
+  activity?: string;
+  title?: string;
+  color?: string;
+  pinned?: boolean;
+  gitBranch?: string;
+  createdAt: number;
+  lastActiveAt: number;
+  exitCode?: number;
+  turns: number;
+  workingMs: number;
+  toolCount: number;
+  pid?: number;
+}
+
+export interface CreateSessionOpts {
+  kind: SessionKind;
+  cwd?: string;
+  name?: string;
+  launch?: LaunchOptions;
+  cols?: number;
+  rows?: number;
+}
+
+export type SplitDir = 'row' | 'col';
+
+export interface LeafNode {
+  type: 'leaf';
+  id: string;
+  sessionId: string | null;
+}
+
+export interface SplitNode {
+  type: 'split';
+  id: string;
+  dir: SplitDir;
+  children: LayoutNode[];
+  sizes: number[];
+}
+
+export type LayoutNode = LeafNode | SplitNode;
+
+export interface Workspace {
+  id: string;
+  name: string;
+  root: LayoutNode;
+  focusedPaneId: string | null;
+  zoomedPaneId: string | null;
+}
+
+export interface LayoutState {
+  workspaces: Workspace[];
+  activeId: string;
+}
+
+export type DropZone = 'left' | 'right' | 'top' | 'bottom' | 'center';
+
+export type Placement = 'focused' | 'right' | 'down' | 'background';
+
+export interface Preset {
+  id: string;
+  name: string;
+  kind: SessionKind;
+  launch: LaunchOptions;
+}
+
+export interface Settings {
+  claudeCommand: string;
+  claudeArgs: string;
+  shell: string;
+  defaultCwd: string;
+  fontFamily: string;
+  fontSize: number;
+  lineHeight: number;
+  notifyOnInput: boolean;
+  notifyOnDone: boolean;
+  sound: boolean;
+  autoRevive: boolean;
+  closeToTray: boolean;
+  gpu: boolean;
+  copyOnSelect: boolean;
+  shiftEnterNewline: boolean;
+  snapshotLines: number;
+  recentDirs: string[];
+  presets: Preset[];
+  newSessionPlacement: Placement;
+  stallDetection: boolean;
+}
+
+export interface DaemonInfo {
+  pid: number;
+  version: string;
+  startedAt: number;
+  dataDir: string;
+  home: string;
+  platform: string;
+  windowsBuild: number;
+}
+
+// ---------- wire protocol ----------
+
+export type ClientMsg =
+  | { t: 'attach'; id: string; cols: number; rows: number }
+  | { t: 'detach'; id: string }
+  | { t: 'in'; id: string; d: string }
+  | { t: 'resize'; id: string; cols: number; rows: number }
+  | { t: 'layout'; layout: LayoutState }
+  | { t: 'req'; rid: number; op: string; args?: any };
+
+export type ServerMsg =
+  | { t: 'init'; sessions: SessionInfo[]; layout: LayoutState; settings: Settings; daemon: DaemonInfo }
+  | { t: 'session'; s: SessionInfo }
+  | { t: 'removed'; id: string }
+  | { t: 'layout'; layout: LayoutState }
+  | { t: 'settings'; settings: Settings }
+  | { t: 'out'; id: string; d: string }
+  | { t: 'snap'; id: string; d: string }
+  | { t: 'res'; rid: number; ok: boolean; data?: any; error?: string }
+  | { t: 'toast'; level: 'info' | 'error'; msg: string };
