@@ -4,17 +4,7 @@ A desktop workspace for running many Claude Code agents at once. Every session l
 persistent background daemon (like a tmux server), shows its live status in a sidebar —
 **working / needs you / done / idle** — and can be dragged into any split-pane arrangement.
 
-```
-┌───────────────────────────── workspace ─────────────────────────────┬──── sidebar ────┐
-│ [Main] [Refactor] [+]                                  ⊞ ⊟ ⊡ ⌘ ▮   │ TooManyTerm… [+]│
-│ ┌─ api-server ─ $ npm test ───────────┐┌─ web ─ Needs you ─────────┐ │ 1 need you · 2… │
-│ │                                     ││ Do you want to proceed?   │ │ ! web           │
-│ │  claude …                           ││ ❯ 1. Yes                  │ │ ◐ api-server    │
-│ │                                     │└───────────────────────────┘ │ ✓ docs  (done)  │
-│ │                                     │┌─ shell ───────────────────┐ │ ○ scratch       │
-│ └─────────────────────────────────────┘└───────────────────────────┘ │                 │
-└──────────────────────────────────────────────────────────────────────┴─────────────────┘
-```
+![TooManyTerminals: a working Claude session, a shell and a finished session in split panes, the notepad, and the session list with working, needs-you and done statuses](docs/screenshot.png)
 
 ## Running it
 
