@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useStore, focusedSessionId, setPrefs, showSession, attentionList } from './store';
+import { useStore, focusedSessionId, setPrefs, showSession, attentionList, type Prefs } from './store';
 import { handleGlobalKey, runCommand } from './commands';
 import { api } from './api';
 import { bridge } from './bridge';
@@ -8,17 +8,19 @@ import { TopBar, WorkspaceView } from './components/Workspace';
 import { Dialogs } from './components/Dialogs';
 import { Palette } from './components/Palette';
 import { ContextMenu, Toasts, ConnectionBanner } from './components/Common';
+import { Notepad } from './components/Notepad';
 
-function SidebarResizer() {
+/** Vertical drag handle; `width` maps the pointer x to the new panel width. */
+function ColResizer({ className, width }: { className: string; width: (x: number) => Partial<Prefs> }) {
   return (
     <div
-      className="sb-resizer"
+      className={className}
       onPointerDown={(e) => {
         e.preventDefault();
         const el = e.currentTarget;
         el.setPointerCapture(e.pointerId);
         document.body.classList.add('resizing-x');
-        const move = (ev: PointerEvent) => setPrefs({ sidebarWidth: Math.max(240, Math.min(640, window.innerWidth - ev.clientX)) });
+        const move = (ev: PointerEvent) => setPrefs(width(ev.clientX));
         const up = () => {
           el.removeEventListener('pointermove', move);
           el.removeEventListener('pointerup', up);
@@ -71,12 +73,12 @@ function useAttentionBadge() {
     document.title = n ? `(${n}) TooManyTerminals` : 'TooManyTerminals';
     bridge?.setAttention({ needsInput, done, working });
     const icon = document.querySelector<HTMLLinkElement>('link[rel=icon]');
-    if (icon) icon.href = faviconFor(needsInput ? '#f5b83d' : done ? '#4cc38a' : working ? '#6cb6ff' : '#e0875f');
+    if (icon) icon.href = faviconFor(needsInput ? '#f0b429' : done ? '#3fb950' : working ? '#4c9dff' : '#d6d6d6');
   }, [sessions]);
 }
 
 function faviconFor(color: string) {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="1" y="1" width="22" height="22" rx="6" fill="#1d2129"/><rect x="5" y="5" width="6" height="6" rx="1.6" fill="${color}"/><rect x="13" y="5" width="6" height="6" rx="1.6" fill="#6cb6ff"/><rect x="5" y="13" width="6" height="6" rx="1.6" fill="#4cc38a"/><rect x="13" y="13" width="6" height="6" rx="1.6" fill="#f5b83d"/></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" fill="#141414"/><rect x="4" y="4" width="7" height="7" fill="${color}"/><rect x="13" y="4" width="7" height="7" fill="#5a5a5a"/><rect x="4" y="13" width="7" height="7" fill="#5a5a5a"/><rect x="13" y="13" width="7" height="7" fill="#5a5a5a"/></svg>`;
   return 'data:image/svg+xml,' + encodeURIComponent(svg);
 }
 
@@ -120,14 +122,30 @@ export function App() {
   }, [settings.closeToTray]);
 
   return (
-    <div className="app" style={{ gridTemplateColumns: prefs.sidebarVisible ? `minmax(0,1fr) 5px ${prefs.sidebarWidth}px` : 'minmax(0,1fr)' }}>
+    <div className="app" style={{ gridTemplateColumns: prefs.sidebarVisible ? `minmax(0,1fr) 1px ${prefs.sidebarWidth}px` : 'minmax(0,1fr)' }}>
       <main className="main">
         <TopBar />
-        <WorkspaceView />
+        <div className="main-row">
+          <WorkspaceView />
+          {prefs.notesOpen && (
+            <>
+              <ColResizer
+                className="np-resizer"
+                width={(x) => {
+                  const right = window.innerWidth - (prefs.sidebarVisible ? useStore.getState().prefs.sidebarWidth + 1 : 0);
+                  return { notesWidth: Math.max(220, Math.min(720, right - x)) };
+                }}
+              />
+              <div className="notepad-col" style={{ width: prefs.notesWidth, display: 'flex' }}>
+                <Notepad />
+              </div>
+            </>
+          )}
+        </div>
       </main>
       {prefs.sidebarVisible && (
         <>
-          <SidebarResizer />
+          <ColResizer className="sb-resizer" width={(x) => ({ sidebarWidth: Math.max(240, Math.min(640, window.innerWidth - x)) })} />
           <Sidebar />
         </>
       )}

@@ -61,6 +61,9 @@ Run `npm link` once to get global `tmt` / `toomanyterminals` commands.
 
 ## Features
 
+**Look** — flat, square, monochrome dark theme in the style of an IDE. Colour only marks status:
+blue working, amber needs you, green done, red exited.
+
 **Layout** — drag a session from the sidebar (or a pane's title bar) onto a pane: edges split
 left/right/up/down, the middle replaces/swaps. Nest splits any way you like, drag dividers,
 double-click a divider to equalize, zoom a pane, multiple named workspaces (drop a session on a
@@ -75,9 +78,9 @@ filter chips, Alt+1…9 hotkeys.
 not already looking at it); click to jump straight to it. Tray icon and taskbar badge change
 colour (amber = needs you, green = done, blue = working); window title shows the count.
 
-**Sessions** — **New** opens a Claude terminal immediately in the default folder
-(`~/Workspace`, changeable in Settings), in an empty pane or the focused one; arrange it yourself.
-The arrow next to it offers a shell or another folder. Restart with resume, restart fresh, stop,
+**Sessions** — **+** (or Ctrl+Shift+T) asks for a name, a folder (defaults to `~/Workspace`,
+changeable in Settings) and Claude or shell, then opens it in an empty pane or the focused one;
+arrange it yourself. Restart with resume, restart fresh, stop,
 remove, open folder in Explorer / VS Code, copy `claude --resume` command.
 
 **Import past sessions** — the download button in the sidebar header lists every conversation in
@@ -89,7 +92,8 @@ moment you open one. Already-imported conversations are skipped.
 conversation into a new session (`claude --resume <id> --fork-session`). The fork has the full
 history but its own id; the original keeps running untouched.
 
-**Notepad** — the notepad button (Ctrl+Shift+J) opens an idea backlog under the session list.
+**Notepad** — the notepad button (Ctrl+Shift+J) opens an idea backlog in a resizable column to the
+right of the terminals.
 Type an idea and press Enter. Each idea has a **Send** button that types it into the focused Claude
 session (or pick another one from its arrow) and presses Enter; sent ideas move to a *Sent* list.
 Notes are saved in the daemon.
@@ -102,7 +106,7 @@ to paste their paths (images too).
 
 | | |
 | --- | --- |
-| Ctrl+Shift+T | New Claude terminal (default folder) |
+| Ctrl+Shift+T | New session (name, folder, type) |
 | Ctrl+Shift+K | Fork the focused conversation |
 | Ctrl+Shift+J | Notepad |
 | Ctrl+Shift+H | Import past Claude sessions |

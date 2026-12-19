@@ -4,7 +4,6 @@ import {
   useStore,
   focusedSessionId,
   forkSession,
-  newTerminal,
   orderedSessions,
   projectOf,
   showSession,
@@ -25,8 +24,7 @@ import {
   type SortMode,
 } from '../store';
 import { StatusIcon, STATUS_LABEL, rel, subtitle, useNow, duration } from './Common';
-import { IconPlus, IconGear, IconBranch, IconPin, IconKeyboard, IconChevron, IconTerminal, IconImport, Logo } from './icons';
-import { Notepad } from './Notepad';
+import { IconPlus, IconGear, IconBranch, IconPin, IconKeyboard, IconTerminal, IconImport } from './icons';
 import { findLeafBySession } from '../../shared/layout';
 
 export function sessionMenuItems(s: SessionInfo): MenuItem[] {
@@ -120,22 +118,13 @@ export function Sidebar() {
     ]);
   };
 
-  const newMenu = (e: React.MouseEvent) => {
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    openMenu(r.left, r.bottom + 4, [
-      { label: 'New Claude terminal', hint: 'Ctrl+Shift+T', onClick: () => newTerminal('claude') },
-      { label: 'New shell terminal', onClick: () => newTerminal('shell') },
-      { label: 'In another folder…', onClick: () => useStore.setState({ dialog: { type: 'new' } }) },
-      { separator: true },
-      { label: 'Import past Claude sessions…', hint: 'Ctrl+Shift+H', onClick: () => useStore.setState({ dialog: { type: 'import' } }) },
-    ]);
-  };
+  const openNew = () => useStore.setState({ dialog: { type: 'new' } });
 
   return (
     <aside className="sidebar">
       <div className="sb-header">
-        <Logo />
-        <span className="sb-title">TooManyTerminals</span>
+        <span className="section-label">Sessions</span>
+        <span className="sb-count">{Object.keys(sessions).length}</span>
         <span className="spacer" />
         <button
           className="btn ghost small icon-only"
@@ -144,14 +133,9 @@ export function Sidebar() {
         >
           <IconImport size={14} />
         </button>
-        <div className="btn-group">
-          <button className="btn primary small" onClick={() => newTerminal('claude')} title={`New Claude terminal in ${useStore.getState().settings.defaultCwd || 'your home folder'} (Ctrl+Shift+T)`}>
-            <IconPlus size={14} /> New
-          </button>
-          <button className="btn primary small icon-only" onClick={newMenu} title="More: shell, other folder, import">
-            <IconChevron size={12} />
-          </button>
-        </div>
+        <button className="btn ghost small icon-only" onClick={openNew} title="New session (Ctrl+Shift+T)">
+          <IconPlus size={15} />
+        </button>
       </div>
       <div className="sb-summary">
         <Chip filter="needs-input" label="need you" count={counts['needs-input']} cls="c-input" />
@@ -162,7 +146,7 @@ export function Sidebar() {
         <input
           ref={searchRef}
           value={filter}
-          placeholder="Filter by name, folder, branch, prompt…"
+          placeholder="Filter sessions…"
           onChange={(e) => useStore.setState({ filter: e.target.value })}
           onKeyDown={(e) => {
             if (e.key === 'Escape') useStore.setState({ filter: '' });
@@ -179,8 +163,8 @@ export function Sidebar() {
             {Object.keys(sessions).length === 0 ? (
               <>
                 <p>No sessions yet.</p>
-                <button className="btn primary" onClick={() => newTerminal('claude')}>
-                  <IconPlus size={14} /> New Claude terminal
+                <button className="btn primary" onClick={openNew}>
+                  <IconPlus size={14} /> New session
                 </button>
                 <button className="btn" onClick={() => useStore.setState({ dialog: { type: 'import' } })}>
                   <IconImport size={14} /> Import past sessions
@@ -204,11 +188,10 @@ export function Sidebar() {
           );
         })}
       </div>
-      {prefs.notesOpen && <Notepad />}
       <div className="sb-footer">
         <span className={`dot ${connected ? 'ok' : 'bad'}`} />
         <span className="muted">
-          {connected ? `${Object.keys(sessions).length} sessions · daemon up ${daemon ? rel(daemon.startedAt, now) : ''}` : 'disconnected'}
+          {connected ? `daemon up ${daemon ? rel(daemon.startedAt, now) : ''}` : 'disconnected'}
         </span>
         <span className="spacer" />
         <span className="muted small">{layout.workspaces.length > 1 ? `${layout.workspaces.length} workspaces` : ''}</span>

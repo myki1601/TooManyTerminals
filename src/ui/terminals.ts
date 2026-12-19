@@ -12,11 +12,11 @@ import { bridge } from './bridge';
 import { isAppShortcut } from './commands';
 
 export const THEME: ITheme = {
-  background: '#0d0f13',
-  foreground: '#d9dce3',
+  background: '#141414',
+  foreground: '#d6d6d6',
   cursor: '#e8e9ed',
-  cursorAccent: '#0d0f13',
-  selectionBackground: 'rgba(110, 145, 255, 0.32)',
+  cursorAccent: '#141414',
+  selectionBackground: 'rgba(255, 255, 255, 0.2)',
   black: '#1c1f26',
   red: '#f2777a',
   green: '#8ccf7e',

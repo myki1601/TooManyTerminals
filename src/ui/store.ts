@@ -55,6 +55,7 @@ export interface Prefs {
   sort: SortMode;
   group: GroupMode;
   notesOpen: boolean;
+  notesWidth: number;
 }
 
 export interface State {
@@ -79,7 +80,7 @@ export interface State {
 
 const PREFS_KEY = 'tmt.prefs';
 const loadPrefs = (): Prefs => {
-  const d: Prefs = { sidebarWidth: 340, sidebarVisible: true, sort: 'created', group: 'none', notesOpen: false };
+  const d: Prefs = { sidebarWidth: 340, sidebarVisible: true, sort: 'created', group: 'none', notesOpen: false, notesWidth: 340 };
   try {
     return { ...d, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') };
   } catch {

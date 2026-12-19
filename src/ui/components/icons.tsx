@@ -37,13 +37,12 @@ export const IconDrag = (p: P) => (
   </S>
 );
 
-export const Logo = ({ size = 18 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24">
-    <rect x="1" y="1" width="22" height="22" rx="6" fill="#1d2129" stroke="#343a46" />
-    <rect x="5" y="5" width="6" height="6" rx="1.6" fill="#e0875f" />
-    <rect x="13" y="5" width="6" height="6" rx="1.6" fill="#6cb6ff" />
-    <rect x="5" y="13" width="6" height="6" rx="1.6" fill="#4cc38a" />
-    <rect x="13" y="13" width="6" height="6" rx="1.6" fill="#f5b83d" />
+export const Logo = ({ size = 14 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden>
+    <rect x="1" y="1" width="6" height="6" fill="#e6e6e6" />
+    <rect x="9" y="1" width="6" height="6" fill="#5a5a5a" />
+    <rect x="1" y="9" width="6" height="6" fill="#5a5a5a" />
+    <rect x="9" y="9" width="6" height="6" fill="#5a5a5a" />
   </svg>
 );
 export const IconFork = (p: P) => <S {...p}><circle cx="4.5" cy="3.5" r="1.5" /><circle cx="11.5" cy="3.5" r="1.5" /><circle cx="8" cy="12.5" r="1.5" /><path d="M4.5 5v1.5a2 2 0 002 2h3a2 2 0 002-2V5M8 8.5V11" /></S>;

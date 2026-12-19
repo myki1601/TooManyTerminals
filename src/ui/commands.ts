@@ -10,7 +10,6 @@ import {
   focusDirection,
   focusedSession,
   forkSession,
-  newTerminal,
   jumpToIndex,
   killSession,
   nextAttention,
@@ -108,9 +107,8 @@ function fontBy(delta: number) {
 export function getCommands(): Command[] {
   const set = useStore.setState;
   const cmds: Command[] = [
-    { id: 'session.new', title: 'New Claude terminal', category: 'Session', run: () => newTerminal('claude') },
-    { id: 'session.newIn', title: 'New terminal in another folder…', category: 'Session', run: () => set({ dialog: { type: 'new' } }) },
-    { id: 'session.newShell', title: 'New shell terminal', category: 'Session', run: () => newTerminal('shell') },
+    { id: 'session.new', title: 'New session…', category: 'Session', run: () => set({ dialog: { type: 'new' } }) },
+    { id: 'session.newShell', title: 'New shell…', category: 'Session', run: () => set({ dialog: { type: 'new', kind: 'shell' } }) },
     {
       id: 'session.fork',
       title: 'Fork focused conversation into a new session',

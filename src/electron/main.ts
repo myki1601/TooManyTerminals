@@ -83,25 +83,25 @@ function inRoundRect(x: number, y: number, x0: number, y0: number, x1: number, y
   const cy = Math.max(y0 + r, Math.min(y1 - r, y));
   return (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
 }
-/** The TooManyTerminals logo: four lit "switches"; `badge` paints the top-left one with a status colour. */
+/** The TooManyTerminals logo: four square cells; `badge` paints the top-left one with a status colour. */
 function appIcon(size: number, badge?: string) {
-  const colors = [badge ?? '#e0875f', '#6cb6ff', '#4cc38a', '#f5b83d'].map(hex);
+  const colors = [badge ?? '#e6e6e6', '#5a5a5a', '#5a5a5a', '#5a5a5a'].map(hex);
   const s = size / 24;
   return nativeImage.createFromBuffer(
     png(size, (px, py) => {
       const x = px + 0.5;
       const y = py + 0.5;
       const cells = [
-        [5, 5],
-        [13, 5],
-        [5, 13],
+        [4, 4],
+        [13, 4],
+        [4, 13],
         [13, 13],
       ];
       for (let i = 0; i < 4; i++) {
         const [cx, cy] = cells[i];
-        if (inRoundRect(x, y, cx * s, cy * s, (cx + 6) * s, (cy + 6) * s, 1.6 * s)) return [...colors[i], 255];
+        if (inRoundRect(x, y, cx * s, cy * s, (cx + 7) * s, (cy + 7) * s, 0)) return [...colors[i], 255];
       }
-      if (inRoundRect(x, y, 1 * s, 1 * s, 23 * s, 23 * s, 6 * s)) return [29, 33, 41, 255];
+      if (inRoundRect(x, y, 0, 0, 24 * s, 24 * s, 0)) return [20, 20, 20, 255];
       return [0, 0, 0, 0];
     })
   );
@@ -272,7 +272,7 @@ function createWindow(d: DaemonFile) {
     y: b?.y,
     minWidth: 700,
     minHeight: 420,
-    backgroundColor: '#0a0c0f',
+    backgroundColor: '#141414',
     title: 'TooManyTerminals',
     icon: appIcon(64),
     autoHideMenuBar: true,
@@ -330,7 +330,7 @@ function createWindow(d: DaemonFile) {
 function updateTray() {
   if (!tray) return;
   const { needsInput, done, working } = attention;
-  const badge = needsInput ? '#f5b83d' : done ? '#4cc38a' : working ? '#6cb6ff' : undefined;
+  const badge = needsInput ? '#f0b429' : done ? '#3fb950' : working ? '#4c9dff' : undefined;
   tray.setImage(appIcon(32, badge).resize({ width: 16, height: 16 }));
   const parts = [needsInput && `${needsInput} need you`, done && `${done} done`, working && `${working} working`].filter(Boolean);
   tray.setToolTip(`TooManyTerminals${parts.length ? ' — ' + parts.join(', ') : ''}`);
@@ -358,8 +358,8 @@ function updateTray() {
     ])
   );
   if (win && process.platform === 'win32') {
-    if (needsInput) win.setOverlayIcon(dotIcon('#f5b83d'), `${needsInput} sessions need you`);
-    else if (done) win.setOverlayIcon(dotIcon('#4cc38a'), `${done} sessions done`);
+    if (needsInput) win.setOverlayIcon(dotIcon('#f0b429'), `${needsInput} sessions need you`);
+    else if (done) win.setOverlayIcon(dotIcon('#3fb950'), `${done} sessions done`);
     else win.setOverlayIcon(null, '');
   }
 }

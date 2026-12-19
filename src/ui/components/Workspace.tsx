@@ -48,6 +48,7 @@ import {
   IconFork,
   IconNote,
   IconFolder,
+  Logo,
 } from './icons';
 
 // ------------------------------------------------------------ top bar
@@ -58,13 +59,16 @@ export function TopBar() {
   const sidebarVisible = useStore((s) => s.prefs.sidebarVisible);
   const ws = activeWs();
   const zoomed = !!ws.zoomedPaneId;
-  const notesOpen = useStore((s) => s.prefs.notesOpen && s.prefs.sidebarVisible);
+  const notesOpen = useStore((s) => s.prefs.notesOpen);
   const noteCount = useStore((s) => s.notes.filter((n) => !n.sentAt).length);
   const focusedPane = findLeaf(ws.root, ws.focusedPaneId);
   const fs = focusedPane?.sessionId ? sessions[focusedPane.sessionId] : undefined;
   const canFork = !!fs && fs.kind === 'claude' && fs.hasConversation;
   return (
     <div className="topbar">
+      <div className="tb-brand" title="TooManyTerminals">
+        <Logo /> TMT
+      </div>
       <div className="ws-tabs">
         {layout.workspaces.map((w, i) => (
           <WsTab key={w.id} ws={w} index={i} active={w.id === layout.activeId} sessions={sessions} canClose={layout.workspaces.length > 1} />
@@ -98,7 +102,7 @@ export function TopBar() {
         <button
           className={`btn ghost icon-only ${notesOpen ? 'on' : ''}`}
           title="Notepad (Ctrl+Shift+J): jot down ideas and send them to a Claude session"
-          onClick={() => setPrefs({ notesOpen: !notesOpen, sidebarVisible: true })}
+          onClick={() => setPrefs({ notesOpen: !notesOpen })}
         >
           <IconNote />
           {noteCount > 0 && <span className="tb-badge">{noteCount}</span>}
@@ -497,34 +501,22 @@ function EmptyPane({ leaf, multi }: { leaf: LeafNode; multi: boolean }) {
     .sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || b.lastActiveAt - a.lastActiveAt);
   const cwd = defaultCwd();
   const recent = settings.recentDirs.slice(0, 4);
-  const quick = async (kind: 'claude' | 'shell', dir = cwd) => {
-    try {
-      await createSession({ kind, cwd: dir }, 'focused', leaf.id);
-    } catch (e: any) {
-      toast(e.message, 'error');
-    }
-  };
+  const quick = (kind: 'claude' | 'shell', dir = cwd) => useStore.setState({ dialog: { type: 'new', kind, cwd: dir, paneId: leaf.id, placement: 'focused' } });
   const base = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() || p;
   return (
     <div className="empty-pane">
       <div className="empty-inner">
         <div className="empty-title">
-          <IconSparkle size={18} /> Start something here
+          Empty pane
         </div>
         <div className="empty-actions">
           <button className="btn primary" onClick={() => quick('claude')} title={cwd}>
-            <IconPlus size={14} /> New Claude terminal
-          </button>
-          <button className="btn" onClick={() => useStore.setState({ dialog: { type: 'new', paneId: leaf.id, placement: 'focused' } })}>
-            <IconFolder size={14} /> Other folder…
-          </button>
-          <button className="btn" onClick={() => quick('shell')} title={cwd}>
-            <IconTerminal size={14} /> Shell
+            <IconPlus size={14} /> New session
           </button>
         </div>
         {recent.length > 1 && (
           <div className="empty-recent">
-            <span className="muted small">Recent folders:</span>
+            <span className="empty-label" style={{ margin: 0 }}>Recent</span>
             {recent.map((d) => (
               <button key={d} className="btn ghost small" title={d} onClick={() => quick('claude', d)}>
                 {base(d)}
@@ -534,7 +526,7 @@ function EmptyPane({ leaf, multi }: { leaf: LeafNode; multi: boolean }) {
         )}
         {background.length > 0 && (
           <>
-            <div className="empty-label">Or show a running session — click, or drag one from the sidebar</div>
+            <div className="empty-label">Show a session here</div>
             <div className="empty-list">
               {background.slice(0, 8).map((s) => (
                 <button key={s.id} className={`mini-card st-${s.status}`} onClick={() => dropOnPane(leaf.id, 'center', { sessionId: s.id })}>
