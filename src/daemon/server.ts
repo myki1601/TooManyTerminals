@@ -138,6 +138,10 @@ export function createServer(store: Store, mgr: SessionManager, token: string, o
         mgr.remove(a.id);
         store.layout = removeSessionFromLayout(store.layout, a.id);
         mgr.broadcast({ t: 'layout', layout: store.layout });
+        if (store.notes.some((n) => n.sessionId === a.id)) {
+          store.notes = store.notes.filter((n) => n.sessionId !== a.id);
+          mgr.broadcast({ t: 'notes', notes: store.notes });
+        }
         store.save();
         return;
       }
@@ -181,7 +185,7 @@ export function createServer(store: Store, mgr: SessionManager, token: string, o
         store.notes = (a.notes as Note[])
           .filter((n) => n && typeof n.id === 'string' && typeof n.text === 'string')
           .slice(0, 1000)
-          .map((n) => ({ id: n.id, text: n.text.slice(0, 20000), createdAt: Number(n.createdAt) || Date.now(), sentAt: n.sentAt, sentTo: n.sentTo }));
+          .map((n) => ({ id: n.id, sessionId: typeof n.sessionId === 'string' ? n.sessionId : undefined, text: n.text.slice(0, 20000), createdAt: Number(n.createdAt) || Date.now(), sentAt: n.sentAt, sentTo: n.sentTo }));
         store.save();
         mgr.broadcast({ t: 'notes', notes: store.notes }, client ?? undefined);
         return;

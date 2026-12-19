@@ -27,6 +27,8 @@ import {
   toggleZoom,
   toast,
   STATUS_RANK,
+  focusedSessionId,
+  notesFor,
 } from '../store';
 import * as terms from '../terminals';
 import { StatusIcon, subtitle } from './Common';
@@ -60,7 +62,12 @@ export function TopBar() {
   const ws = activeWs();
   const zoomed = !!ws.zoomedPaneId;
   const notesOpen = useStore((s) => s.prefs.notesOpen);
-  const noteCount = useStore((s) => s.notes.filter((n) => !n.sentAt).length);
+  const noteCount = useStore((s) => {
+    const id = focusedSessionId(s);
+    if (!id || s.sessions[id].kind !== 'claude') return 0;
+    const { own, unassigned } = notesFor(s.notes, id);
+    return [...own, ...unassigned].filter((n) => !n.sentAt).length;
+  });
   const focusedPane = findLeaf(ws.root, ws.focusedPaneId);
   const fs = focusedPane?.sessionId ? sessions[focusedPane.sessionId] : undefined;
   const canFork = !!fs && fs.kind === 'claude' && fs.hasConversation;

@@ -1,19 +1,24 @@
-// Notepad: a backlog of ideas, each sendable to a Claude session with one click.
+// Notepad: each Claude session's own backlog of ideas, each sendable to it with one click.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Note, SessionInfo } from '../../shared/types';
-import { useStore, addNote, editNote, deleteNote, clearSentNotes, sendNote, refineNote, focusedSession, setPrefs } from '../store';
+import { useStore, addNote, editNote, deleteNote, clearSentNotes, sendNote, refineNote, focusedSessionId, notesFor, setPrefs } from '../store';
 import { rel, useNow } from './Common';
 import { IconClose, IconSend, IconTrash, IconPlus, IconSparkle } from './icons';
 
 const isLive = (s: SessionInfo) => s.status !== 'dead' && s.status !== 'exited';
 
-/** Where "Send" goes by default: the focused Claude session, else the most recent live one. */
-function defaultTarget(sessions: Record<string, SessionInfo>): SessionInfo | undefined {
-  const f = focusedSession();
-  if (f && f.kind === 'claude' && isLive(f)) return f;
-  return Object.values(sessions)
-    .filter((s) => s.kind === 'claude' && isLive(s))
-    .sort((a, b) => b.lastActiveAt - a.lastActiveAt)[0];
+/**
+ * The Claude session whose notepad is shown: the focused one. Focusing a shell or an
+ * empty pane keeps the last Claude session's notepad instead of blanking it.
+ */
+let lastClaudeId: string | null = null;
+function useNotepadSession(): SessionInfo | null {
+  const focusedId = useStore((s) => focusedSessionId(s));
+  const sessions = useStore((s) => s.sessions);
+  const f = focusedId ? sessions[focusedId] : undefined;
+  if (f?.kind === 'claude') lastClaudeId = f.id;
+  const s = lastClaudeId ? sessions[lastClaudeId] : undefined;
+  return s?.kind === 'claude' ? s : null;
 }
 
 function AutoText({ value, onChange, onKeyDown, placeholder, autoFocus, readOnly, className }: {
@@ -50,26 +55,30 @@ function AutoText({ value, onChange, onKeyDown, placeholder, autoFocus, readOnly
 
 export function Notepad() {
   const notes = useStore((s) => s.notes);
-  const sessions = useStore((s) => s.sessions);
-  useStore((s) => s.layout); // re-render when focus moves (default target)
+  const session = useNotepadSession();
   const now = useNow(30000);
   const [fresh, setFresh] = useState<string | null>(null);
-  const target = defaultTarget(sessions);
-  const open = notes.filter((n) => !n.sentAt);
-  const sent = notes.filter((n) => n.sentAt);
+  const { own, unassigned } = notesFor(notes, session?.id);
+  const open = own.filter((n) => !n.sentAt);
+  const sent = own.filter((n) => n.sentAt);
 
   const item = (n: Note) => (
-    <NoteItem key={n.id} n={n} target={target} now={now} autoFocus={n.id === fresh} onLeave={() => n.id === fresh && setFresh(null)} />
+    <NoteItem key={n.id} n={n} target={session ?? undefined} now={now} autoFocus={n.id === fresh} onLeave={() => n.id === fresh && setFresh(null)} />
   );
 
   return (
     <section className="notepad">
       <div className="np-head">
         <span className="section-label">Notepad</span>
-        <span className="np-count">{open.length || ''}</span>
+        {session && (
+          <span className="np-session" title={`Notes for “${session.name}”`}>
+            {session.name}
+          </span>
+        )}
+        <span className="np-count">{session ? open.length + unassigned.filter((n) => !n.sentAt).length || '' : ''}</span>
         <span className="spacer" />
-        {sent.length > 0 && (
-          <button className="btn ghost tiny" onClick={clearSentNotes} title="Delete the notes you've already sent">
+        {session && sent.length > 0 && (
+          <button className="btn ghost tiny" onClick={() => clearSentNotes(session.id)} title="Delete this session's notes that you've already sent">
             Clear sent
           </button>
         )}
@@ -77,19 +86,33 @@ export function Notepad() {
           <IconClose size={12} />
         </button>
       </div>
-      <div className="np-bar">
-        <button className="btn small np-btn np-new" onClick={() => setFresh(addNote())}>
-          <IconPlus size={12} /> New Note
-        </button>
-      </div>
-      <div className="np-list">
-        {notes.length === 0 && (
-          <div className="np-empty muted small">Jot ideas down as notes. Refine tidies one up into a clear prompt; Send types it into a Claude session.</div>
-        )}
-        {open.map(item)}
-        {sent.length > 0 && <div className="np-divider muted small">Sent</div>}
-        {sent.map(item)}
-      </div>
+      {session ? (
+        <>
+          <div className="np-bar">
+            <button className="btn small np-btn np-new" onClick={() => setFresh(addNote(session.id))}>
+              <IconPlus size={12} /> New Note
+            </button>
+          </div>
+          <div className="np-list">
+            {own.length === 0 && unassigned.length === 0 && (
+              <div className="np-empty muted small">
+                Notes for this session. Refine tidies one up into a clear prompt; Send types it into “{session.name}”.
+              </div>
+            )}
+            {open.map(item)}
+            {unassigned.length > 0 && (
+              <div className="np-divider muted small" title="Notes from before each session had its own notepad. Sending one moves it to that session.">
+                Unassigned
+              </div>
+            )}
+            {unassigned.map(item)}
+            {sent.length > 0 && <div className="np-divider muted small">Sent</div>}
+            {sent.map(item)}
+          </div>
+        </>
+      ) : (
+        <div className="np-empty muted small">Focus a Claude session to see its notes.</div>
+      )}
     </section>
   );
 }
@@ -104,7 +127,8 @@ function NoteItem({ n, target, now, autoFocus, onLeave }: { n: Note; target?: Se
   }, [n.text, undo]);
 
   const empty = !n.text.trim();
-  const canSend = !!target && !empty && !refining;
+  const live = !!target && isLive(target);
+  const canSend = live && !empty && !refining;
   const send = () => canSend && sendNote(n.id, target!.id);
   const refine = async () => {
     if (empty || refining) return;
@@ -165,7 +189,9 @@ function NoteItem({ n, target, now, autoFocus, onLeave }: { n: Note; target?: Se
         <button
           className="btn tiny np-btn"
           disabled={!canSend}
-          title={target ? `Type this into “${target.name}” and press Enter (Ctrl+Enter)` : 'No Claude session is running'}
+          title={
+            !target ? 'Focus a Claude session first' : live ? `Type this into “${target.name}” and press Enter (Ctrl+Enter)` : `“${target.name}” isn't running — open it first`
+          }
           onClick={send}
         >
           <IconSend size={11} /> Send

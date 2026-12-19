@@ -75,9 +75,11 @@ export interface PastSession {
   gitBranch?: string;
 }
 
-/** A backlog idea in the notepad. */
+/** A backlog idea in a session's notepad. */
 export interface Note {
   id: string;
+  /** The Claude session this note belongs to; notes from before per-session notepads have none. */
+  sessionId?: string;
   text: string;
   createdAt: number;
   sentAt?: number;
