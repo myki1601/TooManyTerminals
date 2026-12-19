@@ -10,6 +10,7 @@ import type { Store } from './store';
 import { isValidLayout, removeSessionFromLayout } from '../shared/layout';
 import type { ClientMsg, DaemonInfo, Note, ServerMsg, Settings } from '../shared/types';
 import { scanPastSessions } from './history';
+import { refinePrompt } from './refine';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -173,6 +174,8 @@ export function createServer(store: Store, mgr: SessionManager, token: string, o
         return mgr.fork(a.id);
       case 'send':
         return mgr.sendText(a.id, String(a.text ?? ''));
+      case 'refine':
+        return { text: await refinePrompt(String(a.text ?? '').slice(0, 20000), store.settings.claudeCommand) };
       case 'setNotes': {
         if (!Array.isArray(a.notes)) throw new Error('notes must be a list');
         store.notes = (a.notes as Note[])

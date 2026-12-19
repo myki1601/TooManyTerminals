@@ -438,9 +438,11 @@ function saveNotes(notes: Note[]) {
   clearTimeout(notesTimer);
   notesTimer = setTimeout(() => api.req('setNotes', { notes: get().notes }).catch(() => {}), 300);
 }
-export function addNote(text: string) {
-  if (!text.trim()) return;
-  saveNotes([{ id: L.uid(), text: text.trim(), createdAt: Date.now() }, ...get().notes]);
+/** Adds a note (empty by default) at the top of the list and returns its id. */
+export function addNote(text = ''): string {
+  const id = L.uid();
+  saveNotes([{ id, text, createdAt: Date.now() }, ...get().notes]);
+  return id;
 }
 export function editNote(id: string, text: string) {
   saveNotes(get().notes.map((n) => (n.id === id ? { ...n, text } : n)));
@@ -450,6 +452,20 @@ export function deleteNote(id: string) {
 }
 export function clearSentNotes() {
   saveNotes(get().notes.filter((n) => !n.sentAt));
+}
+/** Rewrites a note into a clear prompt with a cheap model. Returns the text it replaced. */
+export async function refineNote(id: string): Promise<string | undefined> {
+  const n = get().notes.find((x) => x.id === id);
+  if (!n || !n.text.trim()) return;
+  try {
+    const r = await api.req('refine', { text: n.text });
+    const before = get().notes.find((x) => x.id === id);
+    if (!before || !r?.text) return;
+    editNote(id, r.text);
+    return before.text;
+  } catch (e: any) {
+    toast(e.message || String(e), 'error');
+  }
 }
 export async function sendNote(noteId: string, sessionId: string) {
   const n = get().notes.find((x) => x.id === noteId);
