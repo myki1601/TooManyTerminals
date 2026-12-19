@@ -258,7 +258,8 @@ export function handleGlobalKey(e: KeyboardEvent): boolean {
   // Inside text inputs, leave editing keys alone.
   const tgt = e.target as HTMLElement | null;
   const inField = tgt && (tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA') && !tgt.classList.contains('xterm-helper-textarea');
-  if (inField && (id.startsWith('font.') || id === 'session.next' || id === 'session.prev')) return false;
+  // Ctrl+Shift+Z is redo while typing, not pane zoom
+  if (inField && (id.startsWith('font.') || id === 'session.next' || id === 'session.prev' || id === 'pane.zoom')) return false;
   if ((st.dialog || st.palette) && id !== 'palette') return false;
   e.preventDefault();
   e.stopPropagation();

@@ -1,13 +1,13 @@
 // Notepad: each Claude session's own backlog of ideas, each sendable to it with one click.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Note, SessionInfo } from '../../shared/types';
-import { useStore, addNote, editNote, deleteNote, clearSentNotes, sendNote, refineNote, notesFor, notepadSession, toggleNotepad } from '../store';
+import { useStore, addNote, editNote, deleteNote, clearSentNotes, sendNote, refineText, notesFor, notepadSession, toggleNotepad } from '../store';
 import { rel, useNow } from './Common';
-import { IconClose, IconSend, IconTrash, IconPlus, IconSparkle } from './icons';
+import { IconClose, IconSend, IconTrash, IconPlus, IconSparkle, IconChevron } from './icons';
 
 const isLive = (s: SessionInfo) => s.status !== 'dead' && s.status !== 'exited';
 
-function AutoText({ value, onChange, onKeyDown, placeholder, autoFocus, readOnly, className }: {
+function AutoText({ value, onChange, onKeyDown, placeholder, autoFocus, readOnly, className, taRef }: {
   value: string;
   onChange: (v: string) => void;
   onKeyDown?: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void;
@@ -15,8 +15,9 @@ function AutoText({ value, onChange, onKeyDown, placeholder, autoFocus, readOnly
   autoFocus?: boolean;
   readOnly?: boolean;
   className?: string;
+  taRef?: React.MutableRefObject<HTMLTextAreaElement | null>;
 }) {
-  const ref = useRef<HTMLTextAreaElement>(null);
+  const ref = useRef<HTMLTextAreaElement | null>(null);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -25,7 +26,10 @@ function AutoText({ value, onChange, onKeyDown, placeholder, autoFocus, readOnly
   }, [value]);
   return (
     <textarea
-      ref={ref}
+      ref={(el) => {
+        ref.current = el;
+        if (taRef) taRef.current = el;
+      }}
       rows={1}
       className={className}
       value={value}
@@ -44,6 +48,10 @@ export function Notepad() {
   const session = useStore((s) => notepadSession(s));
   const now = useNow(30000);
   const [fresh, setFresh] = useState<string | null>(null);
+  const [sentOpen, setSentOpen] = useState(false);
+  const sentRef = useRef<HTMLDivElement>(null);
+  // a different session's notepad starts with Sent collapsed again
+  useEffect(() => setSentOpen(false), [session?.id]);
   const { own, unassigned } = notesFor(notes, session?.id);
   const open = own.filter((n) => !n.sentAt);
   const sent = own.filter((n) => n.sentAt);
@@ -63,11 +71,6 @@ export function Notepad() {
         )}
         <span className="np-count">{session ? open.length + unassigned.filter((n) => !n.sentAt).length || '' : ''}</span>
         <span className="spacer" />
-        {session && sent.length > 0 && (
-          <button className="btn ghost tiny" onClick={() => clearSentNotes(session.id)} title="Delete this session's notes that you've already sent">
-            Clear sent
-          </button>
-        )}
         <button className="btn ghost icon-only tiny" title="Close this session's notepad (Ctrl+Shift+J)" onClick={() => toggleNotepad(false)}>
           <IconClose size={12} />
         </button>
@@ -92,8 +95,37 @@ export function Notepad() {
               </div>
             )}
             {unassigned.map(item)}
-            {sent.length > 0 && <div className="np-divider muted small">Sent</div>}
-            {sent.map(item)}
+            {sent.length > 0 && (
+              <div className="np-sent" ref={sentRef}>
+                <div
+                  className="np-sent-bar"
+                  role="button"
+                  title={sentOpen ? 'Hide sent notes' : 'Show sent notes'}
+                  onClick={() => {
+                    setSentOpen(!sentOpen);
+                    if (!sentOpen) setTimeout(() => sentRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 0);
+                  }}
+                >
+                  <IconChevron size={11} className={`np-chev ${sentOpen ? '' : 'closed'}`} />
+                  <span>Sent</span>
+                  <span className="np-sent-n">{sent.length}</span>
+                  <span className="spacer" />
+                  {sentOpen && (
+                    <button
+                      className="btn ghost tiny np-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        clearSentNotes(session.id);
+                      }}
+                      title="Delete this session's notes that you've already sent"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                {sentOpen && <div className="np-sent-list">{sent.map(item)}</div>}
+              </div>
+            )}
           </div>
         </>
       ) : (
@@ -107,6 +139,7 @@ function NoteItem({ n, target, now, autoFocus, onLeave }: { n: Note; target?: Se
   const [refining, setRefining] = useState(false);
   const [undo, setUndo] = useState<{ before: string; after: string } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const ta = useRef<HTMLTextAreaElement | null>(null);
   // the undo offer lasts only while the refined text is untouched
   useEffect(() => {
     if (undo && n.text !== undo.after) setUndo(null);
@@ -116,13 +149,37 @@ function NoteItem({ n, target, now, autoFocus, onLeave }: { n: Note; target?: Se
   const live = !!target && isLive(target);
   const canSend = live && !empty && !refining;
   const send = () => canSend && sendNote(n.id, target!.id);
+  /**
+   * Replaces the text the way typing would, so it lands on the textarea's own undo
+   * stack: Ctrl+Z then steps back to what was there before.
+   */
+  const replaceText = (text: string) => {
+    const el = ta.current;
+    if (el) {
+      el.readOnly = false;
+      el.focus();
+      el.select();
+      document.execCommand('insertText', false, text);
+    }
+    if (!el || el.value !== text) editNote(n.id, text);
+  };
   const refine = async () => {
     if (empty || refining) return;
+    const before = n.text;
     setRefining(true);
-    const before = await refineNote(n.id);
+    const after = await refineText(before);
     setRefining(false);
-    const after = useStore.getState().notes.find((x) => x.id === n.id)?.text;
-    if (before !== undefined && after !== undefined) setUndo({ before, after });
+    if (after === undefined || !useStore.getState().notes.some((x) => x.id === n.id)) return;
+    replaceText(after);
+    setUndo({ before, after });
+  };
+  const undoRefine = () => {
+    const el = ta.current;
+    if (el) {
+      el.focus();
+      document.execCommand('undo');
+    }
+    if (undo && (!el || el.value !== undo.before)) editNote(n.id, undo.before);
   };
 
   return (
@@ -138,6 +195,7 @@ function NoteItem({ n, target, now, autoFocus, onLeave }: { n: Note; target?: Se
     >
       <AutoText
         className="np-text"
+        taRef={ta}
         value={n.text}
         autoFocus={autoFocus}
         readOnly={refining}
@@ -156,7 +214,7 @@ function NoteItem({ n, target, now, autoFocus, onLeave }: { n: Note; target?: Se
           {refining ? 'Refining…' : n.sentAt ? `sent to ${n.sentTo ?? 'session'} · ${rel(n.sentAt, now)}` : rel(n.createdAt, now)}
         </span>
         {undo && !refining && (
-          <button className="btn ghost tiny np-undo" title="Put back the text from before Refine" onClick={() => editNote(n.id, undo.before)}>
+          <button className="btn ghost tiny np-undo" title="Put back the text from before Refine (Ctrl+Z)" onClick={undoRefine}>
             Undo
           </button>
         )}
