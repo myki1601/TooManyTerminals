@@ -4,7 +4,7 @@ A desktop workspace for running many Claude Code agents at once. Every session l
 persistent background daemon (like a tmux server), shows its live status in a sidebar —
 **working / needs you / done / idle** — and can be dragged into any split-pane arrangement.
 
-![TooManyTerminals: a working Claude session, a shell and a finished session in split panes, the notepad, and the session list with working, needs-you and done statuses](docs/screenshot.png)
+![TooManyTerminals: working and finished Claude sessions and a shell in split panes, the notepad of ideas for one session, context bars on each card, and the plan usage bar along the bottom](docs/screenshot.png)
 
 ## Running it
 
