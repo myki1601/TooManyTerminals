@@ -77,34 +77,34 @@ export function TopBar() {
   const canFork = !!fs && fs.kind === 'claude' && fs.hasConversation;
   return (
     <div className="topbar">
-      <div className="tb-brand" title="TooManyTerminals">
+      <div className="tb-brand" data-tip="TooManyTerminals">
         <Logo /> TMT
       </div>
       <div className="ws-tabs">
         {layout.workspaces.map((w, i) => (
           <WsTab key={w.id} ws={w} index={i} active={w.id === layout.activeId} sessions={sessions} canClose={layout.workspaces.length > 1} />
         ))}
-        <button className="btn ghost icon-only ws-add" title="New workspace (Ctrl+Shift+N)" onClick={() => addWorkspace()}>
+        <button className="btn ghost icon-only ws-add" data-tip="New workspace (Ctrl+Shift+N)" onClick={() => addWorkspace()}>
           <IconPlus size={14} />
         </button>
       </div>
       <div className="topbar-actions">
-        <button className="btn ghost icon-only" title="Split right (Ctrl+Shift+D)" onClick={() => splitPane('right')}>
+        <button className="btn ghost icon-only" data-tip="Split right (Ctrl+Shift+D)" onClick={() => splitPane('right')}>
           <IconSplitRight />
         </button>
-        <button className="btn ghost icon-only" title="Split down (Ctrl+Shift+E)" onClick={() => splitPane('bottom')}>
+        <button className="btn ghost icon-only" data-tip="Split down (Ctrl+Shift+E)" onClick={() => splitPane('bottom')}>
           <IconSplitDown />
         </button>
-        <button className="btn ghost icon-only" title="Equalize panes" onClick={equalizePanes}>
+        <button className="btn ghost icon-only" data-tip="Equalize panes" onClick={equalizePanes}>
           <IconEqual />
         </button>
-        <button className={`btn ghost icon-only ${zoomed ? 'on' : ''}`} title="Zoom pane (Ctrl+Shift+Z)" onClick={() => toggleZoom()}>
+        <button className={`btn ghost icon-only ${zoomed ? 'on' : ''}`} data-tip="Zoom pane (Ctrl+Shift+Z)" onClick={() => toggleZoom()}>
           {zoomed ? <IconUnzoom /> : <IconZoom />}
         </button>
         <span className="tb-sep" />
         <button
           className="btn ghost icon-only"
-          title="Fork conversation (Ctrl+Shift+K): branch the focused Claude session into a new one — the original is untouched"
+          data-tip="Fork conversation (Ctrl+Shift+K): branch the focused Claude session into a new one — the original is untouched"
           disabled={!canFork}
           onClick={() => forkSession()}
         >
@@ -112,7 +112,7 @@ export function TopBar() {
         </button>
         <button
           className={`btn ghost icon-only ${notesOpen ? 'on' : ''}`}
-          title={canNotes ? "Notepad (Ctrl+Shift+J): this session's own ideas, ready to send to it" : 'Notepad: focus a Claude session to open its notes'}
+          data-tip={canNotes ? "Notepad (Ctrl+Shift+J): this session's own ideas, ready to send to it" : 'Notepad: focus a Claude session to open its notes'}
           disabled={!canNotes}
           onClick={() => toggleNotepad()}
         >
@@ -120,12 +120,12 @@ export function TopBar() {
           {noteCount > 0 && <span className="tb-badge">{noteCount}</span>}
         </button>
         <span className="tb-sep" />
-        <button className="btn ghost icon-only" title="Command palette (Ctrl+Shift+P)" onClick={() => useStore.setState({ palette: true })}>
+        <button className="btn ghost icon-only" data-tip="Command palette (Ctrl+Shift+P)" onClick={() => useStore.setState({ palette: true })}>
           <IconCommand />
         </button>
         <button
           className={`btn ghost icon-only ${sidebarVisible ? 'on' : ''}`}
-          title="Toggle sidebar (Ctrl+Shift+B)"
+          data-tip="Toggle sidebar (Ctrl+Shift+B)"
           onClick={() => setPrefs({ sidebarVisible: !sidebarVisible })}
         >
           <IconSidebar />
@@ -202,7 +202,7 @@ function WsTab({
         if (d) sendToWorkspace(d.sessionId, ws.id, active ? undefined : d.fromPaneId);
         useStore.setState({ dragging: null });
       }}
-      title={`${ws.name}${index < 9 ? '' : ''} — drag a session here to move it`}
+      data-tip={`${ws.name}${index < 9 ? '' : ''} — drag a session here to move it`}
     >
       {editing ? (
         <input
@@ -220,9 +220,9 @@ function WsTab({
       ) : (
         <span className="ws-name">{ws.name}</span>
       )}
-      {needs > 0 && <span className="ws-dot input" title={`${needs} need you`} />}
-      {!needs && done > 0 && <span className="ws-dot done" title={`${done} done`} />}
-      {!needs && !done && working > 0 && <span className="ws-dot working" title={`${working} working`} />}
+      {needs > 0 && <span className="ws-dot input" data-tip={`${needs} need you`} />}
+      {!needs && done > 0 && <span className="ws-dot done" data-tip={`${done} done`} />}
+      {!needs && !done && working > 0 && <span className="ws-dot working" data-tip={`${working} working`} />}
       {canClose && active && (
         <button
           className="ws-close"
@@ -230,7 +230,7 @@ function WsTab({
             e.stopPropagation();
             closeWorkspace(ws.id);
           }}
-          title="Close workspace (sessions keep running)"
+          data-tip="Close workspace (sessions keep running)"
         >
           <IconClose size={11} />
         </button>
@@ -305,7 +305,7 @@ function Splitter({ node, index, containerRef }: { node: SplitNode; index: numbe
       className={`splitter ${horizontal ? 'splitter-x' : 'splitter-y'}`}
       onPointerDown={onPointerDown}
       onDoubleClick={() => setSplitSizes(node.id, node.sizes.map(() => 1 / node.sizes.length), true)}
-      title="Drag to resize · double-click to equalize"
+      data-tip="Drag to resize · double-click to equalize"
     />
   );
 }
@@ -367,7 +367,7 @@ function PaneHeader({ leaf, session, zoomed, multi }: { leaf: LeafNode; session?
         ];
         openMenu(e.clientX, e.clientY, session ? [...paneItems, { separator: true }, ...sessionMenuItems(session)] : paneItems);
       }}
-      title={session ? 'Drag to move this session · double-click to zoom' : undefined}
+      data-tip={session ? 'Drag to move this session · double-click to zoom' : undefined}
     >
       {session ? (
         <>
@@ -394,23 +394,23 @@ function PaneHeader({ leaf, session, zoomed, multi }: { leaf: LeafNode; session?
       )}
       <div className="ph-actions">
         {session?.kind === 'claude' && session.hasConversation && (
-          <button className="btn ghost icon-only tiny" title="Fork this conversation into a new session" onClick={() => forkSession(session.id)}>
+          <button className="btn ghost icon-only tiny" data-tip="Fork this conversation into a new session" onClick={() => forkSession(session.id)}>
             <IconFork size={13} />
           </button>
         )}
-        <button className="btn ghost icon-only tiny" title="Split right" onClick={() => splitPane('right', leaf.id)}>
+        <button className="btn ghost icon-only tiny" data-tip="Split right" onClick={() => splitPane('right', leaf.id)}>
           <IconSplitRight size={13} />
         </button>
-        <button className="btn ghost icon-only tiny" title="Split down" onClick={() => splitPane('bottom', leaf.id)}>
+        <button className="btn ghost icon-only tiny" data-tip="Split down" onClick={() => splitPane('bottom', leaf.id)}>
           <IconSplitDown size={13} />
         </button>
         {(multi || zoomed) && (
-          <button className="btn ghost icon-only tiny" title={zoomed ? 'Unzoom' : 'Zoom'} onClick={() => toggleZoom(leaf.id)}>
+          <button className="btn ghost icon-only tiny" data-tip={zoomed ? 'Unzoom' : 'Zoom'} onClick={() => toggleZoom(leaf.id)}>
             {zoomed ? <IconUnzoom size={13} /> : <IconZoom size={13} />}
           </button>
         )}
         {(multi || session) && (
-          <button className="btn ghost icon-only tiny" title="Close pane (session keeps running in the sidebar)" onClick={() => closePane(leaf.id)}>
+          <button className="btn ghost icon-only tiny" data-tip="Close pane (session keeps running in the sidebar)" onClick={() => closePane(leaf.id)}>
             <IconClose size={13} />
           </button>
         )}
@@ -491,13 +491,13 @@ function SearchBar({ sid }: { sid: string }) {
           if (e.key === 'Escape') close();
         }}
       />
-      <button className="btn ghost tiny" onClick={() => go('prev')} title="Previous (Shift+Enter)">
+      <button className="btn ghost tiny" onClick={() => go('prev')} data-tip="Previous (Shift+Enter)">
         ↑
       </button>
-      <button className="btn ghost tiny" onClick={() => go('next')} title="Next (Enter)">
+      <button className="btn ghost tiny" onClick={() => go('next')} data-tip="Next (Enter)">
         ↓
       </button>
-      <button className="btn ghost icon-only tiny" onClick={close} title="Close (Esc)">
+      <button className="btn ghost icon-only tiny" onClick={close} data-tip="Close (Esc)">
         <IconClose size={12} />
       </button>
     </div>
@@ -522,7 +522,7 @@ function EmptyPane({ leaf, multi }: { leaf: LeafNode; multi: boolean }) {
           Empty pane
         </div>
         <div className="empty-actions">
-          <button className="btn primary" onClick={() => quick('claude')} title={cwd}>
+          <button className="btn primary" onClick={() => quick('claude')} data-tip={cwd}>
             <IconPlus size={14} /> New session
           </button>
         </div>
@@ -530,7 +530,7 @@ function EmptyPane({ leaf, multi }: { leaf: LeafNode; multi: boolean }) {
           <div className="empty-recent">
             <span className="empty-label" style={{ margin: 0 }}>Recent</span>
             {recent.map((d) => (
-              <button key={d} className="btn ghost small" title={d} onClick={() => quick('claude', d)}>
+              <button key={d} className="btn ghost small" data-tip={d} onClick={() => quick('claude', d)}>
                 {base(d)}
               </button>
             ))}

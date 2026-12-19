@@ -208,6 +208,8 @@ export interface DaemonInfo {
   home: string;
   platform: string;
   windowsBuild: number;
+  /** fingerprint of the code this daemon is running; missing on daemons from before it existed */
+  build?: string;
 }
 
 // ---------- wire protocol ----------

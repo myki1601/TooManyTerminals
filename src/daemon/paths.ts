@@ -12,6 +12,14 @@ export const HOOK_SETTINGS = path.join(DATA_DIR, 'claude-hooks.json');
 export const STATUS_SCRIPT = path.join(DATA_DIR, 'statusline.cjs');
 export const LOG_FILE = path.join(DATA_DIR, 'daemon.log');
 export const UI_DIR = path.join(APP_ROOT, 'dist', 'ui');
+/** Fingerprint of the code this daemon started with (see scripts/build-id.cjs). */
+export const BUILD_ID: string = (() => {
+  try {
+    return require(path.join(APP_ROOT, 'scripts', 'build-id.cjs'))(APP_ROOT);
+  } catch {
+    return '';
+  }
+})();
 
 export const VERSION: string = (() => {
   try {

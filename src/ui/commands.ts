@@ -24,6 +24,7 @@ import {
   updateSettings,
   toast,
 } from './store';
+import { restartDaemonSafely } from './components/Common';
 import * as terms from './terminals';
 import { bridge } from './bridge';
 
@@ -239,7 +240,7 @@ export function getCommands(): Command[] {
       category: 'App',
       run: () => bridge!.quitAll(),
     });
-    cmds.push({ id: 'app.restartDaemon', title: 'Restart TooManyTerminals daemon', category: 'App', run: () => bridge!.restartDaemon() });
+    cmds.push({ id: 'app.restartDaemon', title: 'Restart TooManyTerminals daemon', category: 'App', run: () => restartDaemonSafely() });
   }
   for (let i = 1; i <= 9; i++)
     cmds.push({ id: `session.jump${i}`, title: `Jump to session ${i}`, category: 'Session', run: () => jumpToIndex(i - 1) });

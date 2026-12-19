@@ -4,7 +4,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { WebSocketServer, WebSocket } from 'ws';
-import { UI_DIR, DATA_DIR, VERSION, log } from './paths';
+import { UI_DIR, DATA_DIR, VERSION, BUILD_ID, log } from './paths';
 import { SessionManager, WINDOWS_BUILD, type Client } from './sessions';
 import type { Store } from './store';
 import { isValidLayout, removeSessionFromLayout } from '../shared/layout';
@@ -37,6 +37,7 @@ export function createServer(store: Store, mgr: SessionManager, token: string, o
     home: os.homedir(),
     platform: process.platform,
     windowsBuild: WINDOWS_BUILD,
+    build: BUILD_ID,
   });
 
   const hostOk = (req: http.IncomingMessage) => {
