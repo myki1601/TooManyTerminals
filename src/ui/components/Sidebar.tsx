@@ -3,6 +3,8 @@ import type { SessionInfo } from '../../shared/types';
 import {
   useStore,
   focusedSessionId,
+  forkSession,
+  newTerminal,
   orderedSessions,
   projectOf,
   showSession,
@@ -23,7 +25,8 @@ import {
   type SortMode,
 } from '../store';
 import { StatusIcon, STATUS_LABEL, rel, subtitle, useNow, duration } from './Common';
-import { IconPlus, IconGear, IconBranch, IconPin, IconKeyboard, IconChevron, IconTerminal, Logo } from './icons';
+import { IconPlus, IconGear, IconBranch, IconPin, IconKeyboard, IconChevron, IconTerminal, IconImport, Logo } from './icons';
+import { Notepad } from './Notepad';
 import { findLeafBySession } from '../../shared/layout';
 
 export function sessionMenuItems(s: SessionInfo): MenuItem[] {
@@ -44,7 +47,10 @@ export function sessionMenuItems(s: SessionInfo): MenuItem[] {
   } else {
     items.push({ label: s.kind === 'claude' && s.hasConversation ? 'Resume conversation' : 'Start again', onClick: () => restartSession(s.id) });
   }
-  if (s.kind === 'claude') items.push({ label: 'Restart with fresh conversation', onClick: () => restartSession(s.id, true) });
+  if (s.kind === 'claude') {
+    items.push({ label: 'Fork conversation', hint: 'Ctrl+Shift+K', disabled: !s.hasConversation, onClick: () => forkSession(s.id) });
+    items.push({ label: 'Restart with fresh conversation', onClick: () => restartSession(s.id, true) });
+  }
   items.push(
     { separator: true },
     { label: 'Open folder in Explorer', onClick: () => sessionOp('openPath', { path: s.cwd, app: 'explorer' }) },
@@ -116,14 +122,12 @@ export function Sidebar() {
 
   const newMenu = (e: React.MouseEvent) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const st = useStore.getState();
     openMenu(r.left, r.bottom + 4, [
-      ...st.settings.presets.map((p) => ({
-        label: p.name,
-        onClick: () => useStore.setState({ dialog: { type: 'new', kind: p.kind, preset: p.id } }),
-      })),
+      { label: 'New Claude terminal', hint: 'Ctrl+Shift+T', onClick: () => newTerminal('claude') },
+      { label: 'New shell terminal', onClick: () => newTerminal('shell') },
+      { label: 'In another folder…', onClick: () => useStore.setState({ dialog: { type: 'new' } }) },
       { separator: true },
-      { label: 'New session…', hint: 'Ctrl+Shift+T', onClick: () => useStore.setState({ dialog: { type: 'new' } }) },
+      { label: 'Import past Claude sessions…', hint: 'Ctrl+Shift+H', onClick: () => useStore.setState({ dialog: { type: 'import' } }) },
     ]);
   };
 
@@ -133,11 +137,18 @@ export function Sidebar() {
         <Logo />
         <span className="sb-title">TooManyTerminals</span>
         <span className="spacer" />
+        <button
+          className="btn ghost small icon-only"
+          onClick={() => useStore.setState({ dialog: { type: 'import' } })}
+          title="Import past Claude sessions (Ctrl+Shift+H)"
+        >
+          <IconImport size={14} />
+        </button>
         <div className="btn-group">
-          <button className="btn primary small" onClick={() => useStore.setState({ dialog: { type: 'new' } })} title="New session (Ctrl+Shift+T)">
+          <button className="btn primary small" onClick={() => newTerminal('claude')} title={`New Claude terminal in ${useStore.getState().settings.defaultCwd || 'your home folder'} (Ctrl+Shift+T)`}>
             <IconPlus size={14} /> New
           </button>
-          <button className="btn primary small icon-only" onClick={newMenu} title="Presets">
+          <button className="btn primary small icon-only" onClick={newMenu} title="More: shell, other folder, import">
             <IconChevron size={12} />
           </button>
         </div>
@@ -168,8 +179,11 @@ export function Sidebar() {
             {Object.keys(sessions).length === 0 ? (
               <>
                 <p>No sessions yet.</p>
-                <button className="btn primary" onClick={() => useStore.setState({ dialog: { type: 'new' } })}>
-                  <IconPlus size={14} /> Start a Claude session
+                <button className="btn primary" onClick={() => newTerminal('claude')}>
+                  <IconPlus size={14} /> New Claude terminal
+                </button>
+                <button className="btn" onClick={() => useStore.setState({ dialog: { type: 'import' } })}>
+                  <IconImport size={14} /> Import past sessions
                 </button>
               </>
             ) : (
@@ -190,6 +204,7 @@ export function Sidebar() {
           );
         })}
       </div>
+      {prefs.notesOpen && <Notepad />}
       <div className="sb-footer">
         <span className={`dot ${connected ? 'ok' : 'bad'}`} />
         <span className="muted">

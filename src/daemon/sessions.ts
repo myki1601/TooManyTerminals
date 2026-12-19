@@ -9,7 +9,7 @@ import { SerializeAddon } from '@xterm/addon-serialize';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { HOOK_SETTINGS, SCREENS_DIR, log } from './paths';
 import type { Store } from './store';
-import type { CreateSessionOpts, SessionInfo, SessionStatus, ServerMsg } from '../shared/types';
+import type { CreateSessionOpts, PastSession, SessionInfo, SessionStatus, ServerMsg } from '../shared/types';
 
 export interface Client {
   id: number;
@@ -62,6 +62,8 @@ class Session {
   permSeenWhileWaiting = false;
   permLastSeenAt = 0;
   killedByUs = false;
+  /** was running when the daemon last stopped → resume it automatically */
+  resumeOnStart = false;
 
   constructor(info: SessionInfo, cols: number, rows: number) {
     this.info = info;
@@ -228,11 +230,15 @@ export class SessionManager {
     info.turns ??= 0;
     info.workingMs ??= 0;
     info.toolCount ??= 0;
-    if (info.status !== 'exited') info.status = 'dead';
+    // Only sessions that were actually running get resumed automatically; imported
+    // past conversations and already-stopped sessions stay stopped until opened.
+    const wasRunning = info.status !== 'exited' && info.status !== 'dead';
+    if (wasRunning) info.status = 'dead';
     info.activity = undefined;
     info.pid = undefined;
     info.title = cleanTitle(info.title) || undefined;
     const s = this.makeSession(info);
+    s.resumeOnStart = wasRunning;
     try {
       const screen = fs.readFileSync(path.join(SCREENS_DIR, `${info.id}.ans`), 'utf8');
       s.term.write(screen);
@@ -243,7 +249,7 @@ export class SessionManager {
     if (!this.store.settings.autoRevive) return;
     let delay = 0;
     for (const s of this.sessions.values()) {
-      if (s.info.status !== 'dead') continue;
+      if (s.info.status !== 'dead' || !s.resumeOnStart) continue;
       setTimeout(() => {
         try {
           this.revive(s.info.id);
@@ -332,6 +338,9 @@ export class SessionManager {
       a.push('--resume', s.info.claudeSessionId);
     } else if (L.resumeId) {
       a.push('--resume', L.resumeId);
+      // Until the fork reports its own id (SessionStart hook), relaunching must fork again
+      // rather than reopen the original conversation.
+      if (L.fork) a.push('--fork-session');
     } else if (L.continueLast) {
       a.push('--continue');
     } else {
@@ -549,6 +558,82 @@ export class SessionManager {
     this.store.save();
   }
 
+  // ---------------- import / fork / send ----------------
+
+  knownClaudeIds() {
+    return new Set(this.list().map((s) => s.claudeSessionId).filter(Boolean) as string[]);
+  }
+
+  /** Add past conversations as stopped sessions; they resume when opened. */
+  importPast(items: PastSession[]): number {
+    const known = this.knownClaudeIds();
+    const fresh = items.filter((p) => !known.has(p.id)).sort((a, b) => a.lastActiveAt - b.lastActiveAt);
+    const base = Date.now();
+    fresh.forEach((p, i) => {
+      const info: SessionInfo = {
+        id: randomUUID().slice(0, 8),
+        name: p.title,
+        kind: 'claude',
+        cwd: p.cwd,
+        launch: {},
+        claudeSessionId: p.id,
+        hasConversation: true,
+        status: 'dead',
+        statusSince: p.lastActiveAt,
+        createdAt: base + i,
+        lastActiveAt: p.lastActiveAt,
+        turns: p.prompts,
+        workingMs: 0,
+        toolCount: 0,
+        lastPrompt: p.lastPrompt,
+        gitBranch: p.gitBranch,
+        imported: true,
+      };
+      const s = this.makeSession(info);
+      s.term.write(`\x1b[2mPast conversation · started ${new Date(p.startedAt).toLocaleString()} · ${p.cwd}\x1b[0m\r\n`);
+      this.broadcast({ t: 'session', s: info });
+    });
+    if (fresh.length) this.store.save();
+    return fresh.length;
+  }
+
+  /** Branch a Claude conversation into a new session (claude --resume <id> --fork-session). */
+  fork(id: string): SessionInfo {
+    const s = this.sessions.get(id);
+    if (!s) throw new Error('No such session');
+    if (s.info.kind !== 'claude' || !s.info.claudeSessionId || !s.info.hasConversation)
+      throw new Error('Nothing to fork yet — send Claude a prompt first');
+    const { model, permissionMode, effort, extraArgs } = s.info.launch;
+    const info = this.create({
+      kind: 'claude',
+      cwd: s.info.cwd,
+      name: `${s.info.name} (fork)`,
+      launch: { model, permissionMode, effort, extraArgs, resumeId: s.info.claudeSessionId, fork: true },
+    });
+    info.forkedFrom = s.info.id;
+    info.lastPrompt = s.info.lastPrompt;
+    info.turns = s.info.turns;
+    this.changed(this.sessions.get(info.id)!);
+    return info;
+  }
+
+  /** Type text into a session's input and press Enter (used by the notepad's Send). */
+  sendText(id: string, text: string) {
+    const s = this.sessions.get(id);
+    if (!s) throw new Error('No such session');
+    if (!s.proc) throw new Error(`“${s.info.name}” is not running — resume it first`);
+    const body = text.replace(/\r?\n/g, '\r').trim();
+    if (!body) return;
+    const bracketed = (s.term as any).modes?.bracketedPasteMode;
+    s.proc.write(bracketed ? `\x1b[200~${body}\x1b[201~` : body);
+    const proc = s.proc;
+    setTimeout(() => {
+      if (s.proc === proc) proc.write('\r');
+    }, 150);
+    s.info.lastActiveAt = Date.now();
+    if (s.info.status === 'done') this.setStatus(s, 'idle');
+  }
+
   // ---------------- hooks ----------------
 
   handleHook(id: string, p: any) {
@@ -557,7 +642,11 @@ export class SessionManager {
     const ev: string = p.hook_event_name || '';
     s.lastHookAt = Date.now();
     s.info.lastActiveAt = Date.now();
-    if (typeof p.session_id === 'string' && p.session_id) s.info.claudeSessionId = p.session_id;
+    if (typeof p.session_id === 'string' && p.session_id) {
+      // a fork must never adopt the id of the conversation it branched from
+      const isParent = s.info.launch.fork && p.session_id === s.info.launch.resumeId;
+      if (!isParent) s.info.claudeSessionId = p.session_id;
+    }
     switch (ev) {
       case 'SessionStart':
         if (typeof p.cwd === 'string' && p.cwd && p.cwd !== s.info.cwd && fs.existsSync(p.cwd)) {
