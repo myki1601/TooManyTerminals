@@ -43,7 +43,7 @@ const WIN = process.platform === 'win32';
 export const WINDOWS_BUILD = WIN ? Number(os.release().split('.')[2]) || 0 : 0;
 
 // Env vars that would make a nested `claude` think it runs inside another Claude Code session.
-const STRIP_ENV = [
+export const STRIP_ENV = [
   'CLAUDECODE',
   'CLAUDE_CODE_ENTRYPOINT',
   'CLAUDE_CODE_SSE_PORT',
@@ -118,7 +118,7 @@ class Session {
   }
 }
 
-function resolveExe(cmd: string, envPath: string): string | null {
+export function resolveExe(cmd: string, envPath: string): string | null {
   const exts = WIN ? (process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').toLowerCase().split(';').filter(Boolean) : [''];
   const hasExt = WIN && exts.includes(path.extname(cmd).toLowerCase());
   const candidates = (base: string) => (WIN && !hasExt ? exts.map((e) => base + e) : [base]);

@@ -1,9 +1,9 @@
 // Notepad: a backlog of ideas, each sendable to a Claude session with one click.
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Note, SessionInfo } from '../../shared/types';
-import { useStore, addNote, editNote, deleteNote, clearSentNotes, sendNote, focusedSession, openMenu, setPrefs } from '../store';
-import { rel, useNow, StatusIcon } from './Common';
-import { IconClose, IconSend, IconTrash, IconChevron } from './icons';
+import { useStore, addNote, editNote, deleteNote, clearSentNotes, sendNote, refineNote, focusedSession, setPrefs } from '../store';
+import { rel, useNow } from './Common';
+import { IconClose, IconSend, IconTrash, IconPlus, IconSparkle } from './icons';
 
 const isLive = (s: SessionInfo) => s.status !== 'dead' && s.status !== 'exited';
 
@@ -16,12 +16,13 @@ function defaultTarget(sessions: Record<string, SessionInfo>): SessionInfo | und
     .sort((a, b) => b.lastActiveAt - a.lastActiveAt)[0];
 }
 
-function AutoText({ value, onChange, onKeyDown, placeholder, autoFocus, className }: {
+function AutoText({ value, onChange, onKeyDown, placeholder, autoFocus, readOnly, className }: {
   value: string;
   onChange: (v: string) => void;
   onKeyDown?: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void;
   placeholder?: string;
   autoFocus?: boolean;
+  readOnly?: boolean;
   className?: string;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -38,6 +39,7 @@ function AutoText({ value, onChange, onKeyDown, placeholder, autoFocus, classNam
       className={className}
       value={value}
       autoFocus={autoFocus}
+      readOnly={readOnly}
       spellCheck
       placeholder={placeholder}
       onChange={(e) => onChange(e.target.value)}
@@ -51,16 +53,14 @@ export function Notepad() {
   const sessions = useStore((s) => s.sessions);
   useStore((s) => s.layout); // re-render when focus moves (default target)
   const now = useNow(30000);
-  const [draft, setDraft] = useState('');
+  const [fresh, setFresh] = useState<string | null>(null);
   const target = defaultTarget(sessions);
-  const sentCount = notes.filter((n) => n.sentAt).length;
   const open = notes.filter((n) => !n.sentAt);
   const sent = notes.filter((n) => n.sentAt);
 
-  const add = () => {
-    addNote(draft);
-    setDraft('');
-  };
+  const item = (n: Note) => (
+    <NoteItem key={n.id} n={n} target={target} now={now} autoFocus={n.id === fresh} onLeave={() => n.id === fresh && setFresh(null)} />
+  );
 
   return (
     <section className="notepad">
@@ -68,8 +68,8 @@ export function Notepad() {
         <span className="section-label">Notepad</span>
         <span className="np-count">{open.length || ''}</span>
         <span className="spacer" />
-        {sentCount > 0 && (
-          <button className="btn ghost tiny" onClick={clearSentNotes} title="Delete the ideas you've already sent">
+        {sent.length > 0 && (
+          <button className="btn ghost tiny" onClick={clearSentNotes} title="Delete the notes you've already sent">
             Clear sent
           </button>
         )}
@@ -77,94 +77,99 @@ export function Notepad() {
           <IconClose size={12} />
         </button>
       </div>
-      <div className="np-compose">
-        <AutoText
-          className="np-input"
-          value={draft}
-          onChange={setDraft}
-          placeholder="New idea…  Enter to add · Shift+Enter newline"
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              add();
-            }
-          }}
-        />
+      <div className="np-bar">
+        <button className="btn small np-btn np-new" onClick={() => setFresh(addNote())}>
+          <IconPlus size={12} /> New Note
+        </button>
       </div>
       <div className="np-list">
-        {notes.length === 0 && <div className="np-empty muted small">Backlog of ideas. Each one gets a Send button that types it into a Claude session.</div>}
-        {open.map((n) => (
-          <NoteItem key={n.id} n={n} target={target} sessions={sessions} now={now} />
-        ))}
+        {notes.length === 0 && (
+          <div className="np-empty muted small">Jot ideas down as notes. Refine tidies one up into a clear prompt; Send types it into a Claude session.</div>
+        )}
+        {open.map(item)}
         {sent.length > 0 && <div className="np-divider muted small">Sent</div>}
-        {sent.map((n) => (
-          <NoteItem key={n.id} n={n} target={target} sessions={sessions} now={now} />
-        ))}
+        {sent.map(item)}
       </div>
     </section>
   );
 }
 
-function NoteItem({ n, target, sessions, now }: { n: Note; target?: SessionInfo; sessions: Record<string, SessionInfo>; now: number }) {
-  const pickTarget = (e: React.MouseEvent) => {
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const claude = Object.values(sessions)
-      .filter((s) => s.kind === 'claude')
-      .sort((a, b) => Number(isLive(b)) - Number(isLive(a)) || b.lastActiveAt - a.lastActiveAt);
-    openMenu(
-      r.left,
-      r.bottom + 4,
-      claude.length
-        ? claude.map((s) => ({
-            label: `${s.name}${isLive(s) ? '' : '  (not running)'}`,
-            hint: s.status === 'working' ? 'working' : s.status === 'needs-input' ? 'needs you' : undefined,
-            disabled: !isLive(s),
-            onClick: () => sendNote(n.id, s.id),
-          }))
-        : [{ label: 'No Claude sessions are running', disabled: true }]
-    );
+function NoteItem({ n, target, now, autoFocus, onLeave }: { n: Note; target?: SessionInfo; now: number; autoFocus: boolean; onLeave: () => void }) {
+  const [refining, setRefining] = useState(false);
+  const [undo, setUndo] = useState<{ before: string; after: string } | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  // the undo offer lasts only while the refined text is untouched
+  useEffect(() => {
+    if (undo && n.text !== undo.after) setUndo(null);
+  }, [n.text, undo]);
+
+  const empty = !n.text.trim();
+  const canSend = !!target && !empty && !refining;
+  const send = () => canSend && sendNote(n.id, target!.id);
+  const refine = async () => {
+    if (empty || refining) return;
+    setRefining(true);
+    const before = await refineNote(n.id);
+    setRefining(false);
+    const after = useStore.getState().notes.find((x) => x.id === n.id)?.text;
+    if (before !== undefined && after !== undefined) setUndo({ before, after });
   };
+
   return (
-    <div className={`np-note ${n.sentAt ? 'sent' : ''}`}>
+    <div
+      ref={ref}
+      className={`np-note ${n.sentAt ? 'sent' : ''} ${refining ? 'refining' : ''}`}
+      onBlur={(e) => {
+        if (ref.current?.contains(e.relatedTarget as Node)) return;
+        onLeave();
+        // an untouched new note disappears when you click away
+        if (!n.text.trim() && !refining) deleteNote(n.id);
+      }}
+    >
       <AutoText
         className="np-text"
         value={n.text}
+        autoFocus={autoFocus}
+        readOnly={refining}
+        placeholder="Type an idea…"
         onChange={(v) => editNote(n.id, v)}
         onKeyDown={(e) => {
           e.stopPropagation();
-          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && target) {
+          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
-            sendNote(n.id, target.id);
+            send();
           }
         }}
       />
       <div className="np-foot">
-        <span className="muted small np-when">{n.sentAt ? `sent to ${n.sentTo ?? 'session'} · ${rel(n.sentAt, now)}` : rel(n.createdAt, now)}</span>
+        <span className="muted small np-when">
+          {refining ? 'Refining…' : n.sentAt ? `sent to ${n.sentTo ?? 'session'} · ${rel(n.sentAt, now)}` : rel(n.createdAt, now)}
+        </span>
+        {undo && !refining && (
+          <button className="btn ghost tiny np-undo" title="Put back the text from before Refine" onClick={() => editNote(n.id, undo.before)}>
+            Undo
+          </button>
+        )}
         <span className="spacer" />
-        <button className="btn ghost icon-only tiny np-del" title="Delete idea" onClick={() => deleteNote(n.id)}>
+        <button className="btn ghost icon-only tiny np-del" title="Delete note" onClick={() => deleteNote(n.id)}>
           <IconTrash size={12} />
         </button>
-        <div className="btn-group">
-          <button
-            className="btn tiny np-send"
-            disabled={!target || !n.text.trim()}
-            title={target ? `Type this into “${target.name}” and press Enter (Ctrl+Enter)` : 'No Claude session is running'}
-            onClick={() => target && sendNote(n.id, target.id)}
-          >
-            <IconSend size={11} />
-            {target ? (
-              <>
-                <StatusIcon status={target.status} size={9} /> <span className="np-target">{target.name}</span>
-              </>
-            ) : (
-              'Send'
-            )}
-          </button>
-          <button className="btn tiny icon-only" title="Send to another session…" onClick={pickTarget}>
-            <IconChevron size={10} />
-          </button>
-        </div>
+        <button
+          className="btn tiny np-btn"
+          disabled={empty || refining}
+          title="Rewrite this into a clear prompt with Claude Haiku"
+          onClick={refine}
+        >
+          <IconSparkle size={11} /> {refining ? 'Refining' : 'Refine'}
+        </button>
+        <button
+          className="btn tiny np-btn"
+          disabled={!canSend}
+          title={target ? `Type this into “${target.name}” and press Enter (Ctrl+Enter)` : 'No Claude session is running'}
+          onClick={send}
+        >
+          <IconSend size={11} /> Send
+        </button>
       </div>
     </div>
   );
