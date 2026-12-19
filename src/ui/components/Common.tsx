@@ -58,7 +58,7 @@ export function subtitle(s: SessionInfo): string {
     case 'starting':
       return 'Starting Claude…';
     case 'dead':
-      return 'Stopped when TooManyTerminals restarted — resume it';
+      return s.imported ? 'Past conversation — open to resume' : 'Stopped — open to resume';
     case 'exited':
       return `Process exited${s.exitCode != null ? ` (code ${s.exitCode})` : ''}`;
     default:

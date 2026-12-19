@@ -72,7 +72,9 @@ export function Dialogs() {
   }
 }
 
-// ------------------------------------------------------------ new session (folder picker)
+// ------------------------------------------------------------ new session
+
+const folderName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() || '';
 
 function NewSessionDialog({ d, onClose }: { d: Extract<Dialog, { type: 'new' }>; onClose: () => void }) {
   const settings = useStore((s) => s.settings);
@@ -123,7 +125,7 @@ function NewSessionDialog({ d, onClose }: { d: Extract<Dialog, { type: 'new' }>;
   };
 
   return (
-    <Modal title="New terminal" onClose={onClose}>
+    <Modal title="New session" onClose={onClose}>
       <form
         className="modal-body form"
         onSubmit={(e) => {
@@ -131,20 +133,15 @@ function NewSessionDialog({ d, onClose }: { d: Extract<Dialog, { type: 'new' }>;
           submit();
         }}
       >
-        <div className="kind-toggle">
-          <button type="button" className={kind === 'claude' ? 'on' : ''} onClick={() => setKind('claude')}>
-            <IconSparkle size={14} /> Claude Code
-          </button>
-          <button type="button" className={kind === 'shell' ? 'on' : ''} onClick={() => setKind('shell')}>
-            <IconTerminal size={14} /> Shell
-          </button>
-        </div>
+        <label className="field">
+          <span>Name</span>
+          <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={`${folderName(cwd) || 'session'} (default)`} />
+        </label>
 
         <label className="field">
           <span>Folder</span>
           <div className="dir-input">
             <input
-              autoFocus
               value={cwd}
               spellCheck={false}
               className={dirInfo.exists ? '' : 'invalid'}
@@ -201,19 +198,27 @@ function NewSessionDialog({ d, onClose }: { d: Extract<Dialog, { type: 'new' }>;
           {!dirInfo.exists && cwd && <small className="err">Folder not found</small>}
         </label>
 
-        <label className="field">
-          <span>Name</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Optional — defaults to the folder name" />
-        </label>
+        <div className="field">
+          <span>Type</span>
+          <div className="kind-toggle">
+            <button type="button" className={kind === 'claude' ? 'on' : ''} onClick={() => setKind('claude')}>
+              <IconSparkle size={13} /> Claude Code
+            </button>
+            <button type="button" className={kind === 'shell' ? 'on' : ''} onClick={() => setKind('shell')}>
+              <IconTerminal size={13} /> Shell
+            </button>
+          </div>
+        </div>
 
         {error && <div className="err-box">{error}</div>}
         <div className="modal-foot">
+          <span className="muted small">Enter to create</span>
           <span className="spacer" />
           <button type="button" className="btn ghost" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="btn primary" disabled={busy || !cwd}>
-            {busy ? 'Opening…' : 'Open terminal'}
+          <button type="submit" className="btn primary" disabled={busy || !cwd || !dirInfo.exists}>
+            {busy ? 'Creating…' : 'Create'}
           </button>
         </div>
       </form>

@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { Note, SessionInfo } from '../../shared/types';
 import { useStore, addNote, editNote, deleteNote, clearSentNotes, sendNote, focusedSession, openMenu, setPrefs } from '../store';
 import { rel, useNow, StatusIcon } from './Common';
-import { IconClose, IconNote, IconSend, IconTrash, IconChevron } from './icons';
+import { IconClose, IconSend, IconTrash, IconChevron } from './icons';
 
 const isLive = (s: SessionInfo) => s.status !== 'dead' && s.status !== 'exited';
 
@@ -65,9 +65,8 @@ export function Notepad() {
   return (
     <section className="notepad">
       <div className="np-head">
-        <IconNote size={14} />
-        <span className="np-title">Notepad</span>
-        <span className="muted small">{open.length ? `${open.length} idea${open.length === 1 ? '' : 's'}` : ''}</span>
+        <span className="section-label">Notepad</span>
+        <span className="np-count">{open.length || ''}</span>
         <span className="spacer" />
         {sentCount > 0 && (
           <button className="btn ghost tiny" onClick={clearSentNotes} title="Delete the ideas you've already sent">
@@ -83,7 +82,7 @@ export function Notepad() {
           className="np-input"
           value={draft}
           onChange={setDraft}
-          placeholder="Jot down an idea…  (Enter to add · Shift+Enter for a new line)"
+          placeholder="New idea…  Enter to add · Shift+Enter newline"
           onKeyDown={(e) => {
             e.stopPropagation();
             if (e.key === 'Enter' && !e.shiftKey) {
@@ -94,7 +93,7 @@ export function Notepad() {
         />
       </div>
       <div className="np-list">
-        {notes.length === 0 && <div className="np-empty muted small">Your idea backlog lives here. Each idea gets a Send button that types it into a Claude session.</div>}
+        {notes.length === 0 && <div className="np-empty muted small">Backlog of ideas. Each one gets a Send button that types it into a Claude session.</div>}
         {open.map((n) => (
           <NoteItem key={n.id} n={n} target={target} sessions={sessions} now={now} />
         ))}
@@ -143,12 +142,12 @@ function NoteItem({ n, target, sessions, now }: { n: Note; target?: SessionInfo;
       <div className="np-foot">
         <span className="muted small np-when">{n.sentAt ? `sent to ${n.sentTo ?? 'session'} · ${rel(n.sentAt, now)}` : rel(n.createdAt, now)}</span>
         <span className="spacer" />
-        <button className="btn ghost icon-only tiny" title="Delete idea" onClick={() => deleteNote(n.id)}>
+        <button className="btn ghost icon-only tiny np-del" title="Delete idea" onClick={() => deleteNote(n.id)}>
           <IconTrash size={12} />
         </button>
         <div className="btn-group">
           <button
-            className="btn primary tiny np-send"
+            className="btn tiny np-send"
             disabled={!target || !n.text.trim()}
             title={target ? `Type this into “${target.name}” and press Enter (Ctrl+Enter)` : 'No Claude session is running'}
             onClick={() => target && sendNote(n.id, target.id)}
@@ -162,7 +161,7 @@ function NoteItem({ n, target, sessions, now }: { n: Note; target?: SessionInfo;
               'Send'
             )}
           </button>
-          <button className="btn primary tiny icon-only" title="Send to another session…" onClick={pickTarget}>
+          <button className="btn tiny icon-only" title="Send to another session…" onClick={pickTarget}>
             <IconChevron size={10} />
           </button>
         </div>

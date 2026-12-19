@@ -24,17 +24,17 @@ const inRR = (x, y, x0, y0, x1, y1, r) => {
 
 function png(size) {
   const s = size / 24;
-  const colors = ['#e0875f', '#6cb6ff', '#4cc38a', '#f5b83d'].map(hex);
-  const cells = [[5, 5], [13, 5], [5, 13], [13, 13]];
+  const colors = ['#e6e6e6', '#5a5a5a', '#5a5a5a', '#5a5a5a'].map(hex);
+  const cells = [[4, 4], [13, 4], [4, 13], [13, 13]];
   const raw = Buffer.alloc((size * 4 + 1) * size);
   for (let py = 0; py < size; py++) {
     for (let px = 0; px < size; px++) {
       const x = px + 0.5;
       const y = py + 0.5;
       let c = [0, 0, 0, 0];
-      if (inRR(x, y, s, s, 23 * s, 23 * s, 6 * s)) c = [29, 33, 41, 255];
+      if (inRR(x, y, 0, 0, 24 * s, 24 * s, 0)) c = [20, 20, 20, 255];
       cells.forEach(([cx, cy], i) => {
-        if (inRR(x, y, cx * s, cy * s, (cx + 6) * s, (cy + 6) * s, 1.6 * s)) c = [...colors[i], 255];
+        if (inRR(x, y, cx * s, cy * s, (cx + 7) * s, (cy + 7) * s, 0)) c = [...colors[i], 255];
       });
       raw.set(c, py * (size * 4 + 1) + 1 + px * 4);
     }
