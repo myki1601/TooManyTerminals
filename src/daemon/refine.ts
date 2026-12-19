@@ -3,7 +3,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { resolveExe, STRIP_ENV } from './sessions';
+import { resolveExe, childEnv } from './sessions';
 
 const WIN = process.platform === 'win32';
 const TIMEOUT_MS = 60_000;
@@ -20,8 +20,7 @@ const SYSTEM = [
 export function refinePrompt(text: string, claudeCommand: string): Promise<string> {
   const note = text.trim();
   if (!note) return Promise.reject(new Error('Nothing to refine'));
-  const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !STRIP_ENV.includes(k.toUpperCase())) env[k] = v;
+  const env = childEnv();
   const pathKey = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
   const exe = resolveExe(claudeCommand || 'claude', env[pathKey] || '');
   if (!exe) return Promise.reject(new Error(`Could not find "${claudeCommand || 'claude'}" on PATH`));
