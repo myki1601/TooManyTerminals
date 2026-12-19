@@ -11,6 +11,29 @@ import { HOOK_SETTINGS, SCREENS_DIR, log } from './paths';
 import type { Store } from './store';
 import type { CreateSessionOpts, PastSession, SessionInfo, SessionStatus, ServerMsg } from '../shared/types';
 
+/**
+ * The parts of a Claude Code screen that are Claude's own UI rather than conversation text:
+ * the footer under the input box ("⏸ manual mode on · esc to interrupt") and the spinner line
+ * just above it ("✻ Baking… (12s · esc to interrupt)"). Without an input box on screen, only
+ * the last few non-empty lines are used.
+ */
+export function claudeChrome(text: string): string {
+  const lines = text.split('\n');
+  const isBorder = (l: string) => /^[\s╭╰│]*─{5,}/.test(l);
+  let p = -1;
+  for (let i = lines.length - 1; i >= 0; i--)
+    if (/^[\s│]*❯/.test(lines[i]) && i > 0 && isBorder(lines[i - 1])) {
+      p = i;
+      break;
+    }
+  if (p < 0) return lines.filter((l) => l.trim()).slice(-3).join('\n');
+  const out = lines.slice(p + 1);
+  let i = p - 1;
+  while (i >= 0 && (isBorder(lines[i]) || !lines[i].trim())) i--;
+  if (i >= 0) out.push(lines[i]);
+  return out.join('\n');
+}
+
 export interface Client {
   id: number;
   send(msg: ServerMsg): void;
@@ -736,8 +759,9 @@ export class SessionManager {
     for (const s of this.sessions.values()) {
       if (!s.proc || s.info.kind !== 'claude') continue;
       const text = this.bottomText(s, 28);
-      const hint = /esc to interrupt|ctrl\+c to interrupt/i.test(text);
-      const perm = /Do you want to /i.test(text) && /\b1\.\s*Yes\b/.test(text);
+      // Read Claude's own UI only, never the same words quoted inside an answer.
+      const hint = /(esc|ctrl\+c) to interrupt/i.test(claudeChrome(text));
+      const perm = /^[\s│]*Do you want to /im.test(text) && /^[\s│]*[❯>]?\s*1\.\s*Yes\b/m.test(text);
       if (hint) {
         s.hintSeen = true;
         s.hintLastSeenAt = now;
@@ -751,7 +775,9 @@ export class SessionManager {
       const st = s.info.status;
       if (st === 'needs-input' && perm) s.permSeenWhileWaiting = true;
       // First launch in a new folder: Claude asks whether to trust it before anything else.
-      const trust = /trust (the files in )?this folder/i.test(text) && /\b1\.\s*Yes/i.test(text);
+      // Older builds number the choices ("1. Yes, proceed"); newer ones show "Yes, I trust this folder".
+      const trust =
+        /trust (the files in )?this folder/i.test(text) && (/\b1\.\s*Yes/i.test(text) || /Yes,\s*I\s*trust this folder/i.test(text));
       if (trust && (st === 'starting' || (st === 'idle' && s.info.turns === 0))) {
         this.setStatus(s, 'needs-input');
         s.info.inputReason = 'trust';
