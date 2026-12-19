@@ -5,11 +5,14 @@ export type SessionStatus =
   | 'idle' // waiting for a prompt (seen by you)
   | 'working' // Claude is thinking / running tools
   | 'needs-input' // permission prompt, question, plan approval...
+  | 'attention' // stopped early (usage limit, error) or interrupted, and you haven't dealt with it
   | 'done' // finished a turn and you haven't looked yet
   | 'exited' // process exited
   | 'dead'; // process gone because the daemon restarted — revivable
 
 export type SessionKind = 'claude' | 'shell';
+
+export type AttentionReason = 'usage-limit' | 'interrupted' | 'error';
 
 export type PermissionMode = '' | 'default' | 'manual' | 'acceptEdits' | 'plan' | 'auto' | 'bypassPermissions' | 'dontAsk';
 
@@ -63,6 +66,8 @@ export interface SessionInfo {
   groupId?: string;
   /** context window use, from Claude Code's status line feed */
   context?: ContextUsage;
+  /** why it needs attention: usage-limit, interrupted or error */
+  attentionReason?: AttentionReason;
   /** the permission mode Claude Code last reported (it changes with Shift+Tab); used when resuming */
   permissionMode?: string;
 }

@@ -26,7 +26,7 @@ let tray: Tray | null = null;
 let daemon: DaemonFile | null = null;
 let quitting = false;
 let closeToTray = true;
-let attention = { needsInput: 0, done: 0, working: 0 };
+let attention = { attention: 0, needsInput: 0, done: 0, working: 0 };
 
 // ------------------------------------------------------------------ icons (generated PNGs)
 
@@ -324,10 +324,10 @@ function createWindow(d: DaemonFile) {
 
 function updateTray() {
   if (!tray) return;
-  const { needsInput, done, working } = attention;
-  const badge = needsInput ? '#f0b429' : done ? '#3fb950' : working ? '#4c9dff' : undefined;
+  const { attention: flagged, needsInput, done, working } = attention;
+  const badge = flagged ? '#ff4d6d' : needsInput ? '#f0b429' : done ? '#3fb950' : working ? '#4c9dff' : undefined;
   tray.setImage(appIcon(32, badge).resize({ width: 16, height: 16 }));
-  const parts = [needsInput && `${needsInput} need you`, done && `${done} done`, working && `${working} working`].filter(Boolean);
+  const parts = [flagged && `${flagged} need attention`, needsInput && `${needsInput} need you`, done && `${done} done`, working && `${working} working`].filter(Boolean);
   tray.setToolTip(`TooManyTerminals${parts.length ? ' — ' + parts.join(', ') : ''}`);
   tray.setContextMenu(
     Menu.buildFromTemplate([
@@ -397,8 +397,8 @@ function setupIpc() {
   });
   ipcMain.on('sb:attention', (_e, a) => {
     const prev = attention;
-    attention = { needsInput: a.needsInput | 0, done: a.done | 0, working: a.working | 0 };
-    if (prev.needsInput !== attention.needsInput || prev.done !== attention.done || prev.working !== attention.working) updateTray();
+    attention = { attention: a.attention | 0, needsInput: a.needsInput | 0, done: a.done | 0, working: a.working | 0 };
+    if (prev.attention !== attention.attention || prev.needsInput !== attention.needsInput || prev.done !== attention.done || prev.working !== attention.working) updateTray();
   });
   ipcMain.on('sb:openExternal', (_e, url: string) => {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);

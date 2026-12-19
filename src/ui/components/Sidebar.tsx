@@ -108,7 +108,7 @@ export function Sidebar() {
   const list = useMemo(() => orderedSessions(useStore.getState()), [sessions, filter, statusFilter, prefs.sort, prefs.group]);
   const all = useMemo(() => orderedSessions({ ...useStore.getState(), filter: '', statusFilter: 'all' }), [sessions, prefs.sort, prefs.group]);
   const counts = useMemo(() => {
-    const c = { 'needs-input': 0, working: 0, done: 0 } as Record<string, number>;
+    const c = { attention: 0, 'needs-input': 0, working: 0, done: 0 } as Record<string, number>;
     for (const s of Object.values(sessions)) if (s.status in c) c[s.status]++;
     return c;
   }, [sessions]);
@@ -166,6 +166,7 @@ export function Sidebar() {
         </button>
       </div>
       <div className="sb-summary">
+        <Chip filter="attention" label="attention" count={counts.attention} cls="c-attention" />
         <Chip filter="needs-input" label="need you" count={counts['needs-input']} cls="c-input" />
         <Chip filter="working" label="working" count={counts.working} cls="c-working" />
         <Chip filter="done" label="done" count={counts.done} cls="c-done" />

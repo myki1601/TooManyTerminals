@@ -4,7 +4,7 @@ contextBridge.exposeInMainWorld('tmt', {
   isElectron: true,
   pickDirectory: (defaultPath?: string) => ipcRenderer.invoke('sb:pickDirectory', defaultPath),
   notify: (n: { title: string; body: string; sessionId: string }) => ipcRenderer.send('sb:notify', n),
-  setAttention: (a: { needsInput: number; done: number; working: number }) => ipcRenderer.send('sb:attention', a),
+  setAttention: (a: { attention: number; needsInput: number; done: number; working: number }) => ipcRenderer.send('sb:attention', a),
   openExternal: (url: string) => ipcRenderer.send('sb:openExternal', url),
   getPathForFile: (f: File) => {
     try {

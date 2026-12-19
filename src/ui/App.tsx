@@ -68,14 +68,15 @@ function useAttentionBadge() {
   const sessions = useStore((s) => s.sessions);
   useEffect(() => {
     const list = Object.values(sessions);
+    const attention = list.filter((s) => s.status === 'attention').length;
     const needsInput = list.filter((s) => s.status === 'needs-input').length;
     const done = list.filter((s) => s.status === 'done').length;
     const working = list.filter((s) => s.status === 'working').length;
-    const n = needsInput + done;
+    const n = attention + needsInput + done;
     document.title = n ? `(${n}) TooManyTerminals` : 'TooManyTerminals';
-    bridge?.setAttention({ needsInput, done, working });
+    bridge?.setAttention({ attention, needsInput, done, working });
     const icon = document.querySelector<HTMLLinkElement>('link[rel=icon]');
-    if (icon) icon.href = faviconFor(needsInput ? '#f0b429' : done ? '#3fb950' : working ? '#4c9dff' : '#d6d6d6');
+    if (icon) icon.href = faviconFor(attention ? '#ff4d6d' : needsInput ? '#f0b429' : done ? '#3fb950' : working ? '#4c9dff' : '#d6d6d6');
   }, [sessions]);
 }
 
