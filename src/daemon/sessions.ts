@@ -113,6 +113,13 @@ class Session {
   }
 }
 
+/** A permission mode as reported by Claude Code's hooks, in the form --permission-mode accepts. */
+function cliPermissionMode(m: string | undefined): string | undefined {
+  if (!m) return undefined;
+  if (m === 'default') return 'manual';
+  return ['manual', 'acceptEdits', 'auto', 'plan', 'dontAsk', 'bypassPermissions'].includes(m) ? m : undefined;
+}
+
 /** The status line command from the user's own Claude Code settings, which TooManyTerminals' relay runs too. */
 function userStatusLineCommand(): string | undefined {
   try {
@@ -380,7 +387,10 @@ export class SessionManager {
       a.push('--session-id', sid);
     }
     if (L.model) a.push('--model', L.model);
-    if (L.permissionMode && L.permissionMode !== 'default') a.push('--permission-mode', L.permissionMode);
+    // Resuming keeps the mode the session was last in (Shift+Tab changes it), not the one it started with.
+    const resumeMode = mode === 'resume' ? cliPermissionMode(s.info.permissionMode) : undefined;
+    if (resumeMode) a.push('--permission-mode', resumeMode);
+    else if (L.permissionMode && L.permissionMode !== 'default') a.push('--permission-mode', L.permissionMode);
     if (L.effort) a.push('--effort', L.effort);
     if (mode === 'new' && L.worktree !== undefined && L.worktree !== null) {
       a.push('--worktree');
@@ -714,6 +724,10 @@ export class SessionManager {
     const ev: string = p.hook_event_name || '';
     s.lastHookAt = Date.now();
     s.info.lastActiveAt = Date.now();
+    if (typeof p.permission_mode === 'string' && p.permission_mode && p.permission_mode !== s.info.permissionMode) {
+      s.info.permissionMode = p.permission_mode;
+      this.changed(s);
+    }
     if (typeof p.session_id === 'string' && p.session_id) {
       // a fork must never adopt the id of the conversation it branched from
       const isParent = s.info.launch.fork && p.session_id === s.info.launch.resumeId;
