@@ -1,12 +1,13 @@
-// Dev helper: screenshot the UI. usage: electron scripts/shot.cjs <daemonHome> <out.png> [jsFile] [waitMs]
+// Dev helper: screenshot the UI. usage: electron scripts/shot.cjs <daemonHome> <out.png> [jsFile] [waitMs] [--show] [--size=WxH]
 const { app, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const [home, out, jsFile, wait] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const d = JSON.parse(fs.readFileSync(path.join(home, 'daemon.json'), 'utf8'));
+const [W, H] = (process.argv.find((a) => a.startsWith('--size=')) || '--size=1500x900').slice(7).split('x').map(Number);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 app.whenReady().then(async () => {
-  const w = new BrowserWindow({ width: 1500, height: 900, show: process.argv.includes('--show'), webPreferences: { backgroundThrottling: false } });
+  const w = new BrowserWindow({ width: W, height: H, show: process.argv.includes('--show'), webPreferences: { backgroundThrottling: false } });
   w.webContents.on('console-message', (e) => {
     const m = e.message ?? e;
     if (/error|warn/i.test(String(e.level ?? ''))) console.log('[console]', m);
