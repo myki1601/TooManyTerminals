@@ -510,10 +510,30 @@ export async function refineText(text: string): Promise<string | undefined> {
     toast(e.message || String(e), 'error');
   }
 }
-export async function sendNote(noteId: string, sessionId: string) {
+/** Types a note into its session and presses Enter. Asks first if Claude is busy or waiting on you, unless force. */
+export async function sendNote(noteId: string, sessionId: string, force = false) {
   const n = get().notes.find((x) => x.id === noteId);
   const s = get().sessions[sessionId];
   if (!n || !s || !n.text.trim()) return;
+  if (!force && s.status === 'working') {
+    confirmAction(
+      `“${s.name}” is still working`,
+      'Claude hasn’t finished its current task. Sending now hands it this note mid-task, which can change what it’s doing. You can wait until it’s done instead.',
+      'Send anyway',
+      () => sendNote(noteId, sessionId, true),
+      false
+    );
+    return;
+  }
+  if (!force && s.status === 'needs-input') {
+    confirmAction(
+      `“${s.name}” is waiting on you`,
+      'Claude is asking a question or waiting for permission. Sending now types this note into that prompt, where it could answer it by accident. Deal with the prompt first, then send.',
+      'Send anyway',
+      () => sendNote(noteId, sessionId, true)
+    );
+    return;
+  }
   try {
     if (s.status === 'dead' || s.status === 'exited') throw new Error(`“${s.name}” isn't running — open it first`);
     await api.req('send', { id: sessionId, text: n.text });
