@@ -63,6 +63,8 @@ export interface SessionInfo {
   groupId?: string;
   /** context window use, from Claude Code's status line feed */
   context?: ContextUsage;
+  /** the permission mode Claude Code last reported (it changes with Shift+Tab); used when resuming */
+  permissionMode?: string;
 }
 
 /** How full a Claude session's context window is, as of its latest reply. */
