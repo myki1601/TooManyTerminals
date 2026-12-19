@@ -438,11 +438,15 @@ function saveNotes(notes: Note[]) {
   clearTimeout(notesTimer);
   notesTimer = setTimeout(() => api.req('setNotes', { notes: get().notes }).catch(() => {}), 300);
 }
-/** Adds a note (empty by default) at the top of the list and returns its id. */
-export function addNote(text = ''): string {
+/** Adds a note (empty by default) to a session's notepad, at the top, and returns its id. */
+export function addNote(sessionId: string, text = ''): string {
   const id = L.uid();
-  saveNotes([{ id, text, createdAt: Date.now() }, ...get().notes]);
+  saveNotes([{ id, sessionId, text, createdAt: Date.now() }, ...get().notes]);
   return id;
+}
+/** The notes shown in a session's notepad: its own, plus unassigned ones from before notepads were per session. */
+export function notesFor(notes: Note[], sessionId: string | null | undefined): { own: Note[]; unassigned: Note[] } {
+  return { own: sessionId ? notes.filter((n) => n.sessionId === sessionId) : [], unassigned: notes.filter((n) => !n.sessionId) };
 }
 export function editNote(id: string, text: string) {
   saveNotes(get().notes.map((n) => (n.id === id ? { ...n, text } : n)));
@@ -450,8 +454,8 @@ export function editNote(id: string, text: string) {
 export function deleteNote(id: string) {
   saveNotes(get().notes.filter((n) => n.id !== id));
 }
-export function clearSentNotes() {
-  saveNotes(get().notes.filter((n) => !n.sentAt));
+export function clearSentNotes(sessionId: string) {
+  saveNotes(get().notes.filter((n) => !(n.sentAt && n.sessionId === sessionId)));
 }
 /** Rewrites a note into a clear prompt with a cheap model. Returns the text it replaced. */
 export async function refineNote(id: string): Promise<string | undefined> {
@@ -474,7 +478,7 @@ export async function sendNote(noteId: string, sessionId: string) {
   try {
     if (s.status === 'dead' || s.status === 'exited') throw new Error(`“${s.name}” isn't running — open it first`);
     await api.req('send', { id: sessionId, text: n.text });
-    saveNotes(get().notes.map((x) => (x.id === noteId ? { ...x, sentAt: Date.now(), sentTo: s.name } : x)));
+    saveNotes(get().notes.map((x) => (x.id === noteId ? { ...x, sessionId: x.sessionId ?? sessionId, sentAt: Date.now(), sentTo: s.name } : x)));
     showSession(sessionId);
     toast(`Sent to “${s.name}”`);
   } catch (e: any) {
