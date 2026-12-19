@@ -496,16 +496,12 @@ export function deleteNote(id: string) {
 export function clearSentNotes(sessionId: string) {
   saveNotes(get().notes.filter((n) => !(n.sentAt && n.sessionId === sessionId)));
 }
-/** Rewrites a note into a clear prompt with a cheap model. Returns the text it replaced. */
-export async function refineNote(id: string): Promise<string | undefined> {
-  const n = get().notes.find((x) => x.id === id);
-  if (!n || !n.text.trim()) return;
+/** Rewrites a note into a clear prompt with a cheap model and returns it; the caller puts it in place. */
+export async function refineText(text: string): Promise<string | undefined> {
+  if (!text.trim()) return;
   try {
-    const r = await api.req('refine', { text: n.text });
-    const before = get().notes.find((x) => x.id === id);
-    if (!before || !r?.text) return;
-    editNote(id, r.text);
-    return before.text;
+    const r = await api.req('refine', { text });
+    return r?.text || undefined;
   } catch (e: any) {
     toast(e.message || String(e), 'error');
   }
