@@ -8,6 +8,7 @@ import { Terminal } from '@xterm/headless';
 import { SerializeAddon } from '@xterm/addon-serialize';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { HOOK_SETTINGS, SCREENS_DIR, log } from './paths';
+import { cleanChildEnv } from '../shared/env';
 import type { Store } from './store';
 import type { CreateSessionOpts, LimitWindow, PastSession, SessionInfo, SessionStatus, ServerMsg, UsageLimits } from '../shared/types';
 
@@ -43,16 +44,10 @@ const WIN = process.platform === 'win32';
 export const WINDOWS_BUILD = WIN ? Number(os.release().split('.')[2]) || 0 : 0;
 
 // Env vars that would make a nested `claude` think it runs inside another Claude Code session.
-export const STRIP_ENV = [
-  'CLAUDECODE',
-  'CLAUDE_CODE_ENTRYPOINT',
-  'CLAUDE_CODE_SSE_PORT',
-  'CLAUDE_CODE_SESSION_ID',
-  'CLAUDE_PROJECT_DIR',
-  'ELECTRON_RUN_AS_NODE',
-  'ELECTRON_NO_ATTACH_CONSOLE',
-  'TMT_SESSION',
-];
+/** The daemon's environment minus anything that mustn't reach the processes it starts. */
+export function childEnv(): Record<string, string> {
+  return cleanChildEnv(process.env);
+}
 
 const ATTENTION_TOOLS: Record<string, { reason: string; msg: string }> = {
   AskUserQuestion: { reason: 'question', msg: 'Claude is asking you a question' },
@@ -351,8 +346,7 @@ export class SessionManager {
   }
 
   private buildEnv(s: Session) {
-    const env: Record<string, string> = {};
-    for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !STRIP_ENV.includes(k.toUpperCase())) env[k] = v;
+    const env = childEnv();
     env.TMT_SESSION = s.info.id;
     const userStatus = userStatusLineCommand();
     if (userStatus) env.TMT_USER_STATUSLINE = userStatus;

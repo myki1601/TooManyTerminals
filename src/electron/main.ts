@@ -7,6 +7,7 @@ import path from 'node:path';
 import http from 'node:http';
 import zlib from 'node:zlib';
 import { spawn, execFileSync } from 'node:child_process';
+import { cleanChildEnv } from '../shared/env';
 
 const APP_ROOT = path.resolve(__dirname, '..', '..');
 const DATA_DIR = process.env.TMT_HOME || path.join(os.homedir(), '.toomanyterminals');
@@ -171,13 +172,7 @@ function findNode(): string | null {
 }
 
 function cleanEnv() {
-  const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(process.env)) {
-    if (v === undefined) continue;
-    if (/^ELECTRON_/i.test(k) || /^(CLAUDECODE|CLAUDE_CODE_ENTRYPOINT|CLAUDE_CODE_SSE_PORT)$/i.test(k)) continue;
-    env[k] = v;
-  }
-  return env;
+  return cleanChildEnv(process.env);
 }
 
 async function ensureDaemon(): Promise<DaemonFile> {
