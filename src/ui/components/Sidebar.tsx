@@ -73,7 +73,7 @@ export function sessionMenuItems(s: SessionInfo): MenuItem[] {
   );
   if (s.claudeSessionId)
     items.push({ label: 'Copy resume command', onClick: () => copy(`claude --resume ${s.claudeSessionId}`, 'Resume command copied') });
-  items.push({ separator: true }, { label: 'Remove from TooManyTerminals', danger: true, onClick: () => removeSession(s.id) });
+  items.push({ separator: true }, { label: 'Kill session', danger: true, onClick: () => removeSession(s.id) });
   return items;
 }
 

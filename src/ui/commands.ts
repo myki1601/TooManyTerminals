@@ -169,7 +169,7 @@ export function getCommands(): Command[] {
     },
     {
       id: 'session.remove',
-      title: 'Remove focused session',
+      title: 'Kill focused session',
       category: 'Session',
       enabled: hasFocused,
       run: () => {

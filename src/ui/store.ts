@@ -594,11 +594,11 @@ export function removeSession(id: string) {
   };
   if (isRunning(s.status))
     confirmAction(
-      `Remove “${s.name}”?`,
+      `Kill “${s.name}”?`,
       s.kind === 'claude'
-        ? 'The process will be stopped and removed from TooManyTerminals. The conversation stays in Claude Code history (claude --resume).'
-        : 'The shell will be terminated.',
-      'Remove',
+        ? 'The process will be stopped and the session removed from TooManyTerminals. The conversation stays in Claude Code history (claude --resume).'
+        : 'The shell will be terminated and the session removed from TooManyTerminals.',
+      'Kill session',
       go
     );
   else go();
