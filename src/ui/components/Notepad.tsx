@@ -231,10 +231,18 @@ function NoteItem({ n, target, now, autoFocus, onLeave }: { n: Note; target?: Se
           <IconSparkle size={11} /> {refining ? 'Refining' : 'Refine'}
         </button>
         <button
-          className="btn tiny np-btn"
+          className={`btn tiny np-btn ${live && (target!.status === 'working' || target!.status === 'needs-input') ? 'np-busy' : ''}`}
           disabled={!canSend}
           title={
-            !target ? 'Focus a Claude session first' : live ? `Type this into “${target.name}” and press Enter (Ctrl+Enter)` : `“${target.name}” isn't running — open it first`
+            !target
+              ? 'Focus a Claude session first'
+              : !live
+                ? `“${target.name}” isn't running — open it first`
+                : target.status === 'working'
+                  ? `Claude is still working in “${target.name}” — you'll be asked before it sends`
+                  : target.status === 'needs-input'
+                    ? `“${target.name}” is waiting on you — you'll be asked before it sends`
+                    : `Type this into “${target.name}” and press Enter (Ctrl+Enter)`
           }
           onClick={send}
         >
