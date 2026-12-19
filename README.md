@@ -71,7 +71,7 @@ colour (amber = needs you, green = done, blue = working); window title shows the
 **Sessions** — **+** (or Ctrl+Shift+T) asks for a name, a folder (defaults to `~/Workspace`,
 changeable in Settings) and Claude or shell, then opens it in an empty pane or the focused one;
 arrange it yourself. Restart with resume, restart fresh, stop,
-remove, open folder in Explorer / VS Code, copy `claude --resume` command.
+kill session, open folder in Explorer / VS Code, copy `claude --resume` command.
 
 **Import past sessions** — the download button in the sidebar header lists every conversation in
 Claude Code's history (`~/.claude/projects`) with its title, folder, prompt count and last prompt.
