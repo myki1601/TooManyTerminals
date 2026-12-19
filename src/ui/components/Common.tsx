@@ -9,6 +9,7 @@ export const STATUS_LABEL: Record<SessionStatus, string> = {
   idle: 'Idle',
   working: 'Working',
   'needs-input': 'Needs you',
+  attention: 'Needs attention',
   done: 'Done',
   exited: 'Exited',
   dead: 'Stopped',
@@ -51,6 +52,8 @@ export function subtitle(s: SessionInfo): string {
   switch (s.status) {
     case 'needs-input':
       return s.lastMessage || 'Waiting for your input';
+    case 'attention':
+      return s.lastMessage || 'Needs attention';
     case 'working':
       return s.activity || 'Working…';
     case 'done':
@@ -63,7 +66,6 @@ export function subtitle(s: SessionInfo): string {
       return `Process exited${s.exitCode != null ? ` (code ${s.exitCode})` : ''}`;
     default:
       if (s.kind === 'shell') return s.title || 'Shell';
-      if (s.lastMessage === 'Interrupted') return 'Interrupted';
       return s.lastPrompt ? `Last: ${s.lastPrompt}` : s.title || 'Ready for a prompt';
   }
 }

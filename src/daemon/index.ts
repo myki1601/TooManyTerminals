@@ -47,6 +47,7 @@ function installHooks() {
     'Notification',
     'PermissionRequest',
     'Stop',
+    'StopFailure',
     'SubagentStop',
     'PreCompact',
     'SessionEnd',

@@ -47,7 +47,7 @@ export interface Toast {
   level: 'info' | 'error';
 }
 
-export type StatusFilter = 'all' | 'needs-input' | 'working' | 'done';
+export type StatusFilter = 'all' | 'attention' | 'needs-input' | 'working' | 'done';
 export type SortMode = 'created' | 'status' | 'name' | 'recent';
 /** 'folders' = the user's own groups (with Default); the others are automatic. */
 export type GroupMode = 'folders' | 'project' | 'status';
@@ -618,13 +618,14 @@ export function updateSettings(patch: Partial<Settings>) {
 // ---------------- ordering / attention ----------------
 
 export const STATUS_RANK: Record<SessionStatus, number> = {
-  'needs-input': 0,
-  done: 1,
-  working: 2,
-  starting: 3,
-  idle: 4,
-  dead: 5,
-  exited: 6,
+  attention: 0,
+  'needs-input': 1,
+  done: 2,
+  working: 3,
+  starting: 4,
+  idle: 5,
+  dead: 6,
+  exited: 7,
 };
 
 export const projectOf = (s: SessionInfo) => s.cwd.split(/[\\/]/).filter(Boolean).pop() || s.cwd;

@@ -54,7 +54,11 @@ export function onStatusChange(prev: SessionInfo | undefined, next: SessionInfo)
   const now = Date.now();
   if (now - (lastNotified.get(next.id) ?? 0) < 4000) return;
   const watching = isWatching(next.id);
-  if (next.status === 'needs-input' && settings.notifyOnInput && !watching) {
+  if (next.status === 'attention' && settings.notifyOnInput && !watching) {
+    lastNotified.set(next.id, now);
+    notify(`${next.name} needs attention`, next.lastMessage || 'Claude stopped early', next.id);
+    if (settings.sound) chime('input');
+  } else if (next.status === 'needs-input' && settings.notifyOnInput && !watching) {
     lastNotified.set(next.id, now);
     notify(`${next.name} needs you`, next.lastMessage || 'Claude is waiting for your input', next.id);
     if (settings.sound) chime('input');

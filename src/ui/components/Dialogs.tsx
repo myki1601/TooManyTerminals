@@ -519,6 +519,9 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
             <span className="status-icon st-working" /> <b>Working</b> — Claude is thinking or running tools.
           </li>
           <li>
+            <span className="status-icon st-attention" /> <b>Needs attention</b> — stopped early (usage limit or error) or interrupted mid-task. Clears once you look at it or send the next prompt.
+          </li>
+          <li>
             <span className="status-icon st-needs-input" /> <b>Needs you</b> — permission prompt, question or plan approval.
           </li>
           <li>

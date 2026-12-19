@@ -2,7 +2,7 @@
 
 A desktop workspace for running many Claude Code agents at once. Every session lives in a
 persistent background daemon (like a tmux server), shows its live status in a sidebar —
-**working / needs you / done / idle** — and can be dragged into any split-pane arrangement.
+**working / needs you / needs attention / done / idle** — and can be dragged into any split-pane arrangement.
 
 ![TooManyTerminals: working and finished Claude sessions and a shell in split panes, the notepad of ideas for one session, context bars on each card, and the plan usage bar along the bottom](docs/screenshot.png)
 
@@ -52,7 +52,7 @@ Run `npm link` once to get global `tmt` / `toomanyterminals` commands.
 ## Features
 
 **Look** — flat, square, monochrome dark theme in the style of an IDE. Colour only marks status:
-blue working, amber needs you, green done, red exited.
+blue working, amber needs you, red needs attention (stopped early on a usage limit or error, or interrupted), green done. Exited sessions are also red.
 
 **Layout** — drag a session from the sidebar (or a pane's title bar) onto a pane: edges split
 left/right/up/down, the middle replaces/swaps. Nest splits any way you like, drag dividers,

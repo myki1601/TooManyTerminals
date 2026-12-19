@@ -10,7 +10,10 @@ import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { HOOK_SETTINGS, SCREENS_DIR, log } from './paths';
 import { cleanChildEnv } from '../shared/env';
 import type { Store } from './store';
-import type { CreateSessionOpts, LimitWindow, PastSession, SessionInfo, SessionStatus, ServerMsg, UsageLimits } from '../shared/types';
+import type { AttentionReason, CreateSessionOpts, LimitWindow, PastSession, SessionInfo, SessionStatus, ServerMsg, UsageLimits } from '../shared/types';
+
+/** Claude's wording when a plan's usage limit stops a turn. */
+export const USAGE_LIMIT = /usage limit|hit your limit|limit reached|rate.?limit/i;
 
 /**
  * The parts of a Claude Code screen that are Claude's own UI rather than conversation text:
@@ -531,13 +534,21 @@ export class SessionManager {
     if (prev === 'working') s.info.workingMs += now - s.info.statusSince;
     s.info.status = st;
     s.info.statusSince = now;
+    if (st !== 'attention') s.info.attentionReason = undefined;
     if (st !== 'needs-input') {
       s.info.inputReason = undefined;
       s.permSeenWhileWaiting = false;
     }
     if (st === 'working') s.info.lastMessage = undefined;
-    if (st === 'idle' || st === 'done' || st === 'exited' || st === 'dead') s.info.activity = undefined;
+    if (st === 'idle' || st === 'done' || st === 'attention' || st === 'exited' || st === 'dead') s.info.activity = undefined;
     this.changed(s);
+  }
+
+  /** Stopped early or interrupted: red until you look at it or send the next prompt. */
+  private setAttention(s: Session, reason: AttentionReason, message: string) {
+    this.setStatus(s, 'attention');
+    s.info.attentionReason = reason;
+    s.info.lastMessage = message;
   }
 
   update(id: string, patch: Partial<Pick<SessionInfo, 'name' | 'color' | 'pinned' | 'groupId'>>) {
@@ -552,7 +563,7 @@ export class SessionManager {
 
   ack(id: string) {
     const s = this.sessions.get(id);
-    if (s && s.info.status === 'done') this.setStatus(s, 'idle');
+    if (s && (s.info.status === 'done' || s.info.status === 'attention')) this.setStatus(s, 'idle');
   }
 
   kill(id: string) {
@@ -803,8 +814,21 @@ export class SessionManager {
         break;
       case 'Stop':
         s.toolPending = false;
-        if (s.info.status !== 'exited') this.setStatus(s, 'done');
+        if (s.info.status !== 'exited' && s.info.status !== 'attention') this.setStatus(s, 'done');
+        // A usage limit ends the turn like a normal Stop; the limit message is only on screen.
+        setTimeout(() => this.checkLimitOnScreen(s), 1200).unref();
         break;
+      case 'StopFailure': {
+        // The turn ended on an API error (the usage limit is one of them).
+        s.toolPending = false;
+        const raw = [p.error, p.error_type, p.error_message, p.message, p.reason].filter((v) => typeof v === 'string').join(' ');
+        if (USAGE_LIMIT.test(raw) || USAGE_LIMIT.test(this.bottomText(s, 12))) {
+          this.setAttention(s, 'usage-limit', 'Hit the usage limit and stopped');
+        } else {
+          this.setAttention(s, 'error', raw ? `Stopped on an error: ${truncate(raw, 120)}` : 'Stopped on an error');
+        }
+        break;
+      }
       case 'SubagentStop':
         break;
       case 'SessionEnd':
@@ -812,6 +836,12 @@ export class SessionManager {
         break;
     }
     this.changed(s);
+  }
+
+  /** After a Stop, a usage limit shows on screen instead of an error: flag it if so. */
+  private checkLimitOnScreen(s: Session) {
+    if (this.sessions.get(s.info.id) !== s || s.info.status !== 'done') return;
+    if (USAGE_LIMIT.test(this.bottomText(s, 12))) this.setAttention(s, 'usage-limit', 'Hit the usage limit and stopped');
   }
 
   // -------------- screen-scan fallback --------------
@@ -864,8 +894,7 @@ export class SessionManager {
           s.permSeenWhileWaiting = true;
         } else if (s.hintSeen && !hint && !perm && !s.toolPending && now - s.hintLastSeenAt > 4000 && sinceHook > 4000) {
           // spinner disappeared without a Stop hook → interrupted
-          this.setStatus(s, 'idle');
-          s.info.lastMessage = 'Interrupted';
+          this.setAttention(s, 'interrupted', 'Interrupted mid-task');
         }
       } else if (st === 'needs-input') {
         if (s.hintStreak >= 2 && sinceHook > 1500 && now - s.permLastSeenAt > 1200) this.setStatus(s, 'working');

@@ -3,7 +3,7 @@ export interface Bridge {
   isElectron: true;
   pickDirectory(defaultPath?: string): Promise<string | null>;
   notify(n: { title: string; body: string; sessionId: string }): void;
-  setAttention(a: { needsInput: number; done: number; working: number }): void;
+  setAttention(a: { attention: number; needsInput: number; done: number; working: number }): void;
   openExternal(url: string): void;
   getPathForFile(f: File): string;
   restartDaemon(): void;
