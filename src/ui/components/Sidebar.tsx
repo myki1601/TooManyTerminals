@@ -34,6 +34,7 @@ import {
 import { StatusIcon, STATUS_LABEL, rel, subtitle, useNow, duration } from './Common';
 import { IconPlus, IconGear, IconBranch, IconPin, IconKeyboard, IconTerminal, IconImport, IconFolder, IconChevron } from './icons';
 import { findLeafBySession } from '../../shared/layout';
+import { ContextBar } from './Usage';
 
 export function sessionMenuItems(s: SessionInfo): MenuItem[] {
   const running = s.status !== 'exited' && s.status !== 'dead';
@@ -437,6 +438,7 @@ function SessionCard({ s, index, now, focused }: { s: SessionInfo; index: number
           {index >= 0 && index < 9 && <kbd className="card-kbd">Alt+{index + 1}</kbd>}
         </div>
       </div>
+      {s.kind === 'claude' && <ContextBar s={s} />}
     </div>
   );
 }

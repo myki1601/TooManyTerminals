@@ -85,6 +85,7 @@ class Api {
           settings: { ...defaultSettings(), ...m.settings },
           notes: m.notes ?? [],
           groups: m.groups ?? [],
+          limits: m.limits ?? null,
         });
         terms.pruneMissing(new Set(Object.keys(sessions)));
         terms.applySettings();
@@ -130,6 +131,9 @@ class Api {
         break;
       case 'groups':
         useStore.setState({ groups: m.groups });
+        break;
+      case 'limits':
+        useStore.setState({ limits: m.limits });
         break;
       case 'toast':
         toast(m.msg, m.level);

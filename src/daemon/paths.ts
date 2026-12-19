@@ -9,6 +9,7 @@ export const STATE_FILE = path.join(DATA_DIR, 'state.json');
 export const SCREENS_DIR = path.join(DATA_DIR, 'screens');
 export const HOOK_SCRIPT = path.join(DATA_DIR, 'hook.cjs');
 export const HOOK_SETTINGS = path.join(DATA_DIR, 'claude-hooks.json');
+export const STATUS_SCRIPT = path.join(DATA_DIR, 'statusline.cjs');
 export const LOG_FILE = path.join(DATA_DIR, 'daemon.log');
 export const UI_DIR = path.join(APP_ROOT, 'dist', 'ui');
 

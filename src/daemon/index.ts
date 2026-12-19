@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import { randomBytes } from 'node:crypto';
-import { APP_ROOT, DAEMON_FILE, HOOK_SCRIPT, HOOK_SETTINGS, VERSION, ensureDirs, log, writeFileAtomic } from './paths';
+import { APP_ROOT, DAEMON_FILE, HOOK_SCRIPT, HOOK_SETTINGS, STATUS_SCRIPT, VERSION, ensureDirs, log, writeFileAtomic } from './paths';
 import { Store } from './store';
 import { SessionManager } from './sessions';
 import { createServer } from './server';
@@ -34,8 +34,12 @@ function probe(port: number, token: string): Promise<boolean> {
 
 function installHooks() {
   fs.copyFileSync(path.join(APP_ROOT, 'hook', 'hook.cjs'), HOOK_SCRIPT);
-  const script = HOOK_SCRIPT.replace(/\\/g, '/');
-  const command = /\s/.test(script) ? `node "${script}"` : `node ${script}`;
+  fs.copyFileSync(path.join(APP_ROOT, 'hook', 'statusline.cjs'), STATUS_SCRIPT);
+  const nodeCmd = (file: string) => {
+    const f = file.replace(/\\/g, '/');
+    return /\s/.test(f) ? `node "${f}"` : `node ${f}`;
+  };
+  const command = nodeCmd(HOOK_SCRIPT);
   const h = [{ type: 'command', command, timeout: 10 }];
   const events = [
     'SessionStart',
@@ -51,7 +55,9 @@ function installHooks() {
   for (const e of events) hooks[e] = [{ hooks: h }];
   hooks.PreToolUse = [{ matcher: '*', hooks: h }];
   hooks.PostToolUse = [{ matcher: '*', hooks: h }];
-  writeFileAtomic(HOOK_SETTINGS, JSON.stringify({ hooks }, null, 2));
+  // The status line feeds each session's context use and the plan quotas to the daemon.
+  const statusLine = { type: 'command', command: nodeCmd(STATUS_SCRIPT), padding: 0 };
+  writeFileAtomic(HOOK_SETTINGS, JSON.stringify({ hooks, statusLine }, null, 2));
 }
 
 async function main() {
