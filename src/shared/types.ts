@@ -192,6 +192,8 @@ export interface Settings {
   closeToTray: boolean;
   gpu: boolean;
   copyOnSelect: boolean;
+  /** start sessions with NO_COLOR=1, so Claude Code and most tools print plain text */
+  noColor: boolean;
   shiftEnterNewline: boolean;
   snapshotLines: number;
   recentDirs: string[];
