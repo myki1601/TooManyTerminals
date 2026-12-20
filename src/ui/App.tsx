@@ -35,17 +35,24 @@ function ColResizer({ className, width }: { className: string; width: (x: number
   );
 }
 
-/** Mark "done" sessions as seen once you are actually looking at them. */
+/**
+ * A "done" or "attention" session stays coloured while you're on it. It's marked seen only when you
+ * move onto it from another session, so something that finishes while you watch it keeps its colour.
+ */
 function useAttentionAck() {
   useEffect(() => {
     let t: ReturnType<typeof setTimeout> | null = null;
+    let lastFocused: string | null = null;
     const check = () => {
       if (t) clearTimeout(t);
       t = setTimeout(() => {
         const st = useStore.getState();
         const id = focusedSessionId(st);
         if (!id || !document.hasFocus() || document.visibilityState !== 'visible') return;
-        if (st.sessions[id]?.status === 'done') api.req('ack', { id }).catch(() => {});
+        const arrived = id !== lastFocused;
+        lastFocused = id;
+        const status = st.sessions[id]?.status;
+        if (arrived && (status === 'done' || status === 'attention')) api.req('ack', { id }).catch(() => {});
       }, 700);
     };
     const unsub = useStore.subscribe(check);
