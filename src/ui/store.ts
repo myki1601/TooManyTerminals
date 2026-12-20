@@ -498,6 +498,10 @@ export function notesFor(notes: Note[], sessionId: string | null | undefined): {
 export function editNote(id: string, text: string) {
   saveNotes(get().notes.map((n) => (n.id === id ? { ...n, text } : n)));
 }
+/** Marks a note as refined (shown as a tag on it), or clears the mark. */
+export function setNoteRefined(id: string, refined: Note['refined']) {
+  saveNotes(get().notes.map((n) => (n.id === id ? { ...n, refined } : n)));
+}
 export function deleteNote(id: string) {
   saveNotes(get().notes.filter((n) => n.id !== id));
 }
@@ -507,7 +511,7 @@ export function clearSentNotes(sessionId: string) {
 export type RefineMode = 'quick' | 'deep';
 /**
  * Rewrites a note into a clear prompt and returns it; the caller puts it in place.
- * quick: Haiku, no tools. deep: Opus reading the session's project first (slower, costs more).
+ * quick: Haiku, no tools. deep: Haiku reading the session's project first (slower, costs more).
  */
 export async function refineText(text: string, mode: RefineMode = 'quick', sessionId?: string): Promise<string | undefined> {
   if (!text.trim()) return;

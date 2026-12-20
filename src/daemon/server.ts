@@ -213,7 +213,7 @@ export function createServer(store: Store, mgr: SessionManager, token: string, o
         store.notes = (a.notes as Note[])
           .filter((n) => n && typeof n.id === 'string' && typeof n.text === 'string')
           .slice(0, 1000)
-          .map((n) => ({ id: n.id, sessionId: typeof n.sessionId === 'string' ? n.sessionId : undefined, text: n.text.slice(0, 20000), createdAt: Number(n.createdAt) || Date.now(), sentAt: n.sentAt, sentTo: n.sentTo }));
+          .map((n) => ({ id: n.id, sessionId: typeof n.sessionId === 'string' ? n.sessionId : undefined, text: n.text.slice(0, 20000), createdAt: Number(n.createdAt) || Date.now(), sentAt: n.sentAt, sentTo: n.sentTo, refined: n.refined === 'quick' || n.refined === 'deep' ? n.refined : undefined }));
         store.save();
         mgr.broadcast({ t: 'notes', notes: store.notes }, client ?? undefined);
         return;

@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Note, SessionInfo } from '../../shared/types';
 import type { RefineMode } from '../store';
-import { useStore, addNote, editNote, deleteNote, clearSentNotes, sendNote, refineText, openMenu, notesFor, notepadSession, toggleNotepad } from '../store';
+import { useStore, addNote, editNote, deleteNote, clearSentNotes, sendNote, refineText, setNoteRefined, openMenu, notesFor, notepadSession, toggleNotepad } from '../store';
 import { rel, useNow } from './Common';
 import { IconClose, IconSend, IconTrash, IconPlus, IconSparkle, IconChevron } from './icons';
 
@@ -138,7 +138,7 @@ export function Notepad() {
 
 function NoteItem({ n, target, now, autoFocus, onLeave }: { n: Note; target?: SessionInfo; now: number; autoFocus: boolean; onLeave: () => void }) {
   const [refining, setRefining] = useState<RefineMode | null>(null);
-  const [undo, setUndo] = useState<{ before: string; after: string } | null>(null);
+  const [undo, setUndo] = useState<{ before: string; after: string; wasRefined: Note['refined'] } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const ta = useRef<HTMLTextAreaElement | null>(null);
   // the undo offer lasts only while the refined text is untouched
@@ -171,8 +171,10 @@ function NoteItem({ n, target, now, autoFocus, onLeave }: { n: Note; target?: Se
     const after = await refineText(before, mode, target?.id);
     setRefining(null);
     if (after === undefined || !useStore.getState().notes.some((x) => x.id === n.id)) return;
+    const wasRefined = useStore.getState().notes.find((x) => x.id === n.id)?.refined;
     replaceText(after);
-    setUndo({ before, after });
+    setNoteRefined(n.id, mode);
+    setUndo({ before, after, wasRefined });
   };
   const undoRefine = () => {
     const el = ta.current;
@@ -181,12 +183,13 @@ function NoteItem({ n, target, now, autoFocus, onLeave }: { n: Note; target?: Se
       document.execCommand('undo');
     }
     if (undo && (!el || el.value !== undo.before)) editNote(n.id, undo.before);
+    if (undo) setNoteRefined(n.id, undo.wasRefined);
   };
 
   return (
     <div
       ref={ref}
-      className={`np-note ${n.sentAt ? 'sent' : ''} ${refining ? 'refining' : ''}`}
+      className={`np-note ${n.sentAt ? 'sent' : ''} ${refining ? 'refining' : ''} ${n.refined ? `refined-${n.refined}` : ''}`}
       onBlur={(e) => {
         if (ref.current?.contains(e.relatedTarget as Node)) return;
         onLeave();
@@ -194,6 +197,11 @@ function NoteItem({ n, target, now, autoFocus, onLeave }: { n: Note; target?: Se
         if (!n.text.trim() && !refining) deleteNote(n.id);
       }}
     >
+      {n.refined && (
+        <span className="np-tag" data-tip={n.refined === 'deep' ? 'Rewritten by Deep Refine' : 'Rewritten by Refine'}>
+          {n.refined === 'deep' ? 'Deep refined' : 'Refined'}
+        </span>
+      )}
       <AutoText
         className="np-text"
         taRef={ta}
@@ -243,7 +251,7 @@ function NoteItem({ n, target, now, autoFocus, onLeave }: { n: Note; target?: Se
                 {
                   label: 'Deep Refine',
                   note: target
-                    ? `Opus reads “${target.name}”'s project first to spell out what the note means.\nSlower, and can cost many times more than Refine.`
+                    ? `Haiku reads “${target.name}”'s project first to spell out what the note means.\nSlower, and the file reads can cost several times more than Refine.`
                     : 'Focus a Claude session first',
                   warn: true,
                   disabled: !target,

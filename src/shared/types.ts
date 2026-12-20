@@ -131,6 +131,8 @@ export interface Note {
   createdAt: number;
   sentAt?: number;
   sentTo?: string;
+  /** set once Refine has rewritten it */
+  refined?: 'quick' | 'deep';
 }
 
 export interface CreateSessionOpts {
