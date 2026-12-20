@@ -120,7 +120,14 @@ export function ContextMenu() {
           </div>
         ) : (
           <button key={i} className={`ctx-item ${it.danger ? 'danger' : ''}`} disabled={it.disabled} onClick={() => run(it)}>
-            <span>{it.label}</span>
+            {it.note ? (
+              <span className="ctx-label">
+                <span>{it.label}</span>
+                <span className={`ctx-note ${it.warn ? 'warn' : ''}`}>{it.note}</span>
+              </span>
+            ) : (
+              <span>{it.label}</span>
+            )}
             {it.hint && <kbd>{it.hint}</kbd>}
           </button>
         )

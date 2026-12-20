@@ -34,6 +34,10 @@ export interface DragItem {
 export interface MenuItem {
   label?: string;
   hint?: string;
+  /** a second, smaller line under the label */
+  note?: string;
+  /** shows the note as a caution */
+  warn?: boolean;
   onClick?: () => void;
   danger?: boolean;
   disabled?: boolean;
@@ -500,11 +504,15 @@ export function deleteNote(id: string) {
 export function clearSentNotes(sessionId: string) {
   saveNotes(get().notes.filter((n) => !(n.sentAt && n.sessionId === sessionId)));
 }
-/** Rewrites a note into a clear prompt with a cheap model and returns it; the caller puts it in place. */
-export async function refineText(text: string): Promise<string | undefined> {
+export type RefineMode = 'quick' | 'deep';
+/**
+ * Rewrites a note into a clear prompt and returns it; the caller puts it in place.
+ * quick: Haiku, no tools. deep: Opus reading the session's project first (slower, costs more).
+ */
+export async function refineText(text: string, mode: RefineMode = 'quick', sessionId?: string): Promise<string | undefined> {
   if (!text.trim()) return;
   try {
-    const r = await api.req('refine', { text });
+    const r = await api.req('refine', { text, mode, sessionId }, mode === 'deep' ? 250_000 : 65_000);
     return r?.text || undefined;
   } catch (e: any) {
     toast(e.message || String(e), 'error');

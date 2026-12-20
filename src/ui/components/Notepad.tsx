@@ -1,7 +1,8 @@
 // Notepad: each Claude session's own backlog of ideas, each sendable to it with one click.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Note, SessionInfo } from '../../shared/types';
-import { useStore, addNote, editNote, deleteNote, clearSentNotes, sendNote, refineText, notesFor, notepadSession, toggleNotepad } from '../store';
+import type { RefineMode } from '../store';
+import { useStore, addNote, editNote, deleteNote, clearSentNotes, sendNote, refineText, openMenu, notesFor, notepadSession, toggleNotepad } from '../store';
 import { rel, useNow } from './Common';
 import { IconClose, IconSend, IconTrash, IconPlus, IconSparkle, IconChevron } from './icons';
 
@@ -85,7 +86,7 @@ export function Notepad() {
           <div className="np-list">
             {own.length === 0 && unassigned.length === 0 && (
               <div className="np-empty muted small">
-                Notes for this session. Refine tidies one up into a clear prompt; Send types it into “{session.name}”.
+                Notes for this session. Refine turns one into a clear, fuller prompt (Deep Refine reads the project first); Send types it into “{session.name}”.
               </div>
             )}
             {open.map(item)}
@@ -136,7 +137,7 @@ export function Notepad() {
 }
 
 function NoteItem({ n, target, now, autoFocus, onLeave }: { n: Note; target?: SessionInfo; now: number; autoFocus: boolean; onLeave: () => void }) {
-  const [refining, setRefining] = useState(false);
+  const [refining, setRefining] = useState<RefineMode | null>(null);
   const [undo, setUndo] = useState<{ before: string; after: string } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const ta = useRef<HTMLTextAreaElement | null>(null);
@@ -163,12 +164,12 @@ function NoteItem({ n, target, now, autoFocus, onLeave }: { n: Note; target?: Se
     }
     if (!el || el.value !== text) editNote(n.id, text);
   };
-  const refine = async () => {
+  const refine = async (mode: RefineMode = 'quick') => {
     if (empty || refining) return;
     const before = n.text;
-    setRefining(true);
-    const after = await refineText(before);
-    setRefining(false);
+    setRefining(mode);
+    const after = await refineText(before, mode, target?.id);
+    setRefining(null);
     if (after === undefined || !useStore.getState().notes.some((x) => x.id === n.id)) return;
     replaceText(after);
     setUndo({ before, after });
@@ -198,7 +199,7 @@ function NoteItem({ n, target, now, autoFocus, onLeave }: { n: Note; target?: Se
         taRef={ta}
         value={n.text}
         autoFocus={autoFocus}
-        readOnly={refining}
+        readOnly={!!refining}
         placeholder="Type an idea…"
         onChange={(v) => editNote(n.id, v)}
         onKeyDown={(e) => {
@@ -211,7 +212,7 @@ function NoteItem({ n, target, now, autoFocus, onLeave }: { n: Note; target?: Se
       />
       <div className="np-foot">
         <span className="muted small np-when">
-          {refining ? 'Refining…' : n.sentAt ? `sent to ${n.sentTo ?? 'session'} · ${rel(n.sentAt, now)}` : rel(n.createdAt, now)}
+          {refining === 'deep' ? 'Deep refining · reading the project…' : refining ? 'Refining…' : n.sentAt ? `sent to ${n.sentTo ?? 'session'} · ${rel(n.sentAt, now)}` : rel(n.createdAt, now)}
         </span>
         {undo && !refining && (
           <button className="btn ghost tiny np-undo" data-tip="Put back the text from before Refine (Ctrl+Z)" onClick={undoRefine}>
@@ -222,14 +223,38 @@ function NoteItem({ n, target, now, autoFocus, onLeave }: { n: Note; target?: Se
         <button className="btn ghost icon-only tiny np-del" data-tip="Delete note" onClick={() => deleteNote(n.id)}>
           <IconTrash size={12} />
         </button>
-        <button
-          className="btn tiny np-btn"
-          disabled={empty || refining}
-          data-tip="Rewrite this into a clear prompt with Claude Haiku"
-          onClick={refine}
-        >
-          <IconSparkle size={11} /> {refining ? 'Refining' : 'Refine'}
-        </button>
+        <span className="np-split">
+          <button
+            className="btn tiny np-btn"
+            disabled={empty || !!refining}
+            data-tip="Rewrite this into a clear, fuller prompt with Claude Haiku"
+            onClick={() => refine('quick')}
+          >
+            <IconSparkle size={11} /> {refining ? 'Refining' : 'Refine'}
+          </button>
+          <button
+            className="btn tiny np-btn np-split-more"
+            disabled={empty || !!refining}
+            data-tip="More ways to refine"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              openMenu(r.left, r.bottom + 2, [
+                { label: 'Refine', note: 'Quick rewrite with Haiku', onClick: () => refine('quick') },
+                {
+                  label: 'Deep Refine',
+                  note: target
+                    ? `Opus reads “${target.name}”'s project first to spell out what the note means.\nSlower, and can cost many times more than Refine.`
+                    : 'Focus a Claude session first',
+                  warn: true,
+                  disabled: !target,
+                  onClick: () => refine('deep'),
+                },
+              ]);
+            }}
+          >
+            <IconChevron size={10} />
+          </button>
+        </span>
         <button
           className={`btn tiny np-btn ${live && (target!.status === 'working' || target!.status === 'needs-input') ? 'np-busy' : ''}`}
           disabled={!canSend}

@@ -58,14 +58,14 @@ class Api {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m));
   }
 
-  req<T = any>(op: string, args?: any): Promise<T> {
+  req<T = any>(op: string, args?: any, timeoutMs = 20000): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       if (this.ws?.readyState !== WebSocket.OPEN) return reject(new Error('Not connected to the TooManyTerminals daemon'));
       const rid = ++this.rid;
       const timer = setTimeout(() => {
         this.pending.delete(rid);
         reject(new Error(`Request "${op}" timed out`));
-      }, 20000);
+      }, timeoutMs);
       this.pending.set(rid, { resolve, reject, timer });
       this.ws.send(JSON.stringify({ t: 'req', rid, op, args }));
     });
