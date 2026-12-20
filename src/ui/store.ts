@@ -607,7 +607,10 @@ export function removeSession(id: string) {
 export function updateSession(id: string, patch: Partial<SessionInfo>) {
   const s = get().sessions[id];
   if (s) set({ sessions: { ...get().sessions, [id]: { ...s, ...patch } } });
-  sessionOp('update', { id, patch });
+  // JSON drops undefined, so "no colour" must go over the wire as null to reach the daemon.
+  const wire: Record<string, unknown> = { ...patch };
+  if ('color' in patch && !patch.color) wire.color = null;
+  sessionOp('update', { id, patch: wire });
 }
 
 export function updateSettings(patch: Partial<Settings>) {
