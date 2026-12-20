@@ -52,6 +52,22 @@ export function childEnv(): Record<string, string> {
   return cleanChildEnv(process.env);
 }
 
+/** Mouse report formats: UTF-8, SGR, urxvt, SGR-pixels. */
+const MOUSE_ENCODINGS = [1005, 1006, 1015, 1016];
+
+/**
+ * Turns off the input modes a program can switch on (mouse and focus reports, bracketed
+ * paste, application cursor keys), so a new process doesn't get reports it never asked for
+ * because the last one, or the saved screen, left them on.
+ */
+const RESET_INPUT_MODES = '\x1b[?9l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?1005l\x1b[?1006l\x1b[?1015l\x1b[?1016l\x1b[?2004l\x1b[?1l';
+
+/** The screen and its modes, as a terminal that attaches needs them. */
+function snapshot(s: Session, scrollback: number): string {
+  const data = s.ser.serialize({ scrollback });
+  return s.mouseEncoding && s.term.modes.mouseTrackingMode !== 'none' ? data + `\x1b[?${s.mouseEncoding}h` : data;
+}
+
 const ATTENTION_TOOLS: Record<string, { reason: string; msg: string }> = {
   AskUserQuestion: { reason: 'question', msg: 'Claude is asking you a question' },
   ExitPlanMode: { reason: 'plan', msg: 'Plan ready for your review' },
@@ -86,6 +102,13 @@ class Session {
   /** was running when the daemon last stopped → resume it automatically */
   resumeOnStart = false;
 
+  /**
+   * The mouse report format the program asked for (?1006h and friends). The serialize addon
+   * restores mouse tracking but not its format, so a window that attaches later would send
+   * mouse moves in the old X10 format, which the program then reads as typed characters.
+   */
+  mouseEncoding: number | null = null;
+
   constructor(info: SessionInfo, cols: number, rows: number) {
     this.info = info;
     this.term = new Terminal({
@@ -101,6 +124,15 @@ class Session {
       this.term.loadAddon(new Unicode11Addon() as any);
       (this.term as any).unicode.activeVersion = '11';
     } catch {}
+    const watchModes = (on: boolean) => (params: (number | number[])[]) => {
+      for (const p of params) {
+        const n = Array.isArray(p) ? p[0] : p;
+        if (MOUSE_ENCODINGS.includes(n)) this.mouseEncoding = on ? n : this.mouseEncoding === n ? null : this.mouseEncoding;
+      }
+      return false; // only watching: the terminal still handles the sequence
+    };
+    this.term.parser.registerCsiHandler({ prefix: '?', final: 'h' }, watchModes(true));
+    this.term.parser.registerCsiHandler({ prefix: '?', final: 'l' }, watchModes(false));
     this.term.onTitleChange((t) => {
       const title = cleanTitle(t);
       if (title && title !== this.info.title) {
@@ -429,6 +461,7 @@ export class SessionManager {
     }
     if (!fs.existsSync(s.info.cwd)) throw new Error(`Folder no longer exists: ${s.info.cwd}`);
     log('spawn', s.info.id, file, JSON.stringify(args), 'in', s.info.cwd);
+    this.onOutput(s, RESET_INPUT_MODES);
     const proc = pty.spawn(file, args, {
       name: 'xterm-256color',
       cols: s.term.cols,
@@ -491,7 +524,7 @@ export class SessionManager {
       if (!s.subs.has(c)) return;
       let snap = '';
       try {
-        snap = s.ser.serialize({ scrollback: this.store.settings.snapshotLines });
+        snap = snapshot(s, this.store.settings.snapshotLines);
       } catch (e) {
         log('serialize failed', e);
       }
@@ -932,7 +965,7 @@ export class SessionManager {
 
   private saveScreen(s: Session) {
     try {
-      const data = s.ser.serialize({ scrollback: this.store.settings.snapshotLines });
+      const data = snapshot(s, this.store.settings.snapshotLines);
       fs.writeFileSync(path.join(SCREENS_DIR, `${s.info.id}.ans`), data);
       s.screenDirty = false;
     } catch (e) {
