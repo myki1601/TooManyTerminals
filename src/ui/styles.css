@@ -1171,6 +1171,20 @@ body.resizing-y .term-host {
   color: var(--muted);
   font: 10.5px var(--font-mono);
 }
+.ctx-label {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 2px 0;
+}
+.ctx-note {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+.ctx-note.warn {
+  color: var(--input);
+}
 .ctx-sep {
   height: 1px;
   margin: 3px 0;
@@ -1681,6 +1695,20 @@ input.invalid {
 .np-foot .np-btn {
   gap: 4px;
   padding: 0 8px;
+}
+/* Refine with a dropdown arrow for Deep Refine, joined into one button */
+.np-split {
+  display: inline-flex;
+}
+.np-split > .np-btn:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.np-foot .np-split > .np-split-more {
+  margin-left: -1px;
+  padding: 0 4px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
 }
 /* Send while Claude is busy: still clickable, but marked */
 .np-btn.np-busy {

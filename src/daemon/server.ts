@@ -202,7 +202,12 @@ export function createServer(store: Store, mgr: SessionManager, token: string, o
         return;
       }
       case 'refine':
-        return { text: await refinePrompt(String(a.text ?? '').slice(0, 20000), store.settings.claudeCommand) };
+      {
+        const s = typeof a.sessionId === 'string' ? mgr.get(a.sessionId)?.info : undefined;
+        const mode = a.mode === 'deep' ? 'deep' : 'quick';
+        const text = await refinePrompt(String(a.text ?? '').slice(0, 20000), store.settings.claudeCommand, mode, { cwd: s?.cwd, sessionName: s?.name });
+        return { text };
+      }
       case 'setNotes': {
         if (!Array.isArray(a.notes)) throw new Error('notes must be a list');
         store.notes = (a.notes as Note[])
