@@ -2,8 +2,9 @@
 // on the user's own Claude Code login.
 //
 //   quick: Haiku, no tools. Sees the note plus a little about the session's project.
-//   deep:  Opus with read-only file tools in the session's folder, so it can look up what the
-//          note refers to ("the TooManyTerminals look") and spell it out. Costs far more.
+//   deep:  Haiku with read-only file tools in the session's folder, so it can look up what the
+//          note refers to ("the TooManyTerminals look") and spell it out. Slower, and the file
+//          reads make it cost several times more.
 //
 // Neither may change anything outside the note: no transcript is saved, no settings, hooks,
 // plugins or MCP servers are loaded, and the call can't write files. As a last guard, if the
@@ -36,11 +37,11 @@ interface ModeConfig {
 const MODES: Record<RefineMode, ModeConfig> = {
   quick: { model: 'haiku', effort: 'low', tools: '', timeoutMs: 60_000, extra: [] },
   deep: {
-    model: 'opus',
+    model: 'haiku',
     effort: 'medium',
     tools: 'Read,Glob,Grep',
     timeoutMs: 240_000,
-    extra: ['--allowedTools', 'Read,Glob,Grep', '--restricted', '--max-budget-usd', '2'],
+    extra: ['--allowedTools', 'Read,Glob,Grep', '--restricted', '--max-budget-usd', '0.5'],
   },
 };
 

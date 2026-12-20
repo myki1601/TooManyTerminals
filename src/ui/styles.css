@@ -1657,6 +1657,7 @@ input.invalid {
   gap: 6px;
 }
 .np-note {
+  position: relative;
   flex-shrink: 0;
   background: var(--panel-2);
   border: 1px solid var(--border);
@@ -1673,6 +1674,27 @@ input.invalid {
 }
 .np-note .np-text {
   padding: 8px 10px 4px;
+}
+/* "Refined" tag in the top-right corner; the text keeps clear of it */
+.np-tag {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 1px 5px;
+  border: 1px solid var(--border-2);
+  border-radius: 4px;
+  background: var(--panel-2);
+  color: var(--text-2);
+  font: 600 9.5px var(--font-mono);
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  pointer-events: auto;
+}
+.np-note.refined-quick .np-text {
+  padding-right: 66px;
+}
+.np-note.refined-deep .np-text {
+  padding-right: 96px;
 }
 .np-note.sent .np-text,
 .np-note.sent .np-when {
